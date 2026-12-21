@@ -50,12 +50,17 @@ Pre-built standalone single-file executables are available for Linux, macOS, and
 
 #### Verifying Checksums
 
-Every release includes a `SHA256SUMS.txt` file to verify binary integrity:
+Every release includes a `SHA256SUMS.txt` file. Download it next to the binary you want to verify, then run the command for your platform from that directory:
 
 ```bash
-# Verify checksum on Linux/macOS
-sha256sum -c SHA256SUMS.txt
+# Linux
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# macOS (uses the built-in shasum command)
+shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 ```
+
+Look for `OK` beside the binary you downloaded. If verification fails, do not run that copy; download it again from the same release and recheck it.
 
 > **Note on Antivirus Alerts:** Standalone executables are bundled with PyInstaller. Some heuristic antivirus engines or Windows SmartScreen may occasionally flag newly published PyInstaller binaries as unfamiliar. This is a known false positive with packed binaries. You can verify the integrity using the SHA256 checksum or install via `pip install vigilo` to run from source.
 
