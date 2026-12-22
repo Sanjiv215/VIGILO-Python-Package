@@ -315,6 +315,25 @@ def safe_task():
             self.assertEqual(c02[0].location.line, 6)
             self.assertIn("attr", c02[0].message)
 
+    def test_defaults_and_decorators_evaluated_in_defining_scope(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "defaults.py").write_text(
+                "@missing_dec\n"
+                "def f(x=x):\n"
+                "    return x\n"
+                "fn = lambda y=y: y\n"
+                "VAL = 1\n"
+                "def ok(z=VAL):\n"
+                "    return z\n"
+            )
+            c02 = [f for f in scan(tmp / "defaults.py") if f.detector.id == "VIGILO-C02"]
+            names = [f.message for f in c02]
+            self.assertEqual(len(c02), 3)
+            self.assertTrue(any("missing_dec" in m for m in names))
+            self.assertTrue(any("`x`" in m for m in names))
+            self.assertTrue(any("`y`" in m for m in names))
+
 
 if __name__ == "__main__":
     unittest.main()

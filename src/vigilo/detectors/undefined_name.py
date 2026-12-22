@@ -152,17 +152,36 @@ class ScopeVisitor(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
+        # Evaluate decorators, defaults, and annotations in defining scope before binding args/name
+        for dec in node.decorator_list:
+            self.visit(dec)
+        for default in node.args.defaults:
+            self.visit(default)
+        for kw_default in node.args.kw_defaults:
+            if kw_default is not None:
+                self.visit(kw_default)
+        all_args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
+        for arg in all_args:
+            if arg.annotation is not None:
+                self.visit(arg.annotation)
+        if node.args.vararg and node.args.vararg.annotation is not None:
+            self.visit(node.args.vararg.annotation)
+        if node.args.kwarg and node.args.kwarg.annotation is not None:
+            self.visit(node.args.kwarg.annotation)
+        if node.returns is not None:
+            self.visit(node.returns)
+
         self.add_name(node.name)
-        self.push_scope()
+        self.push_scope("function")
         self._in_function += 1
-        # Add function arguments to local scope
-        for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
+        for arg in all_args:
             self.add_name(arg.arg)
         if node.args.vararg:
             self.add_name(node.args.vararg.arg)
         if node.args.kwarg:
             self.add_name(node.args.kwarg.arg)
-        self.generic_visit(node)
+        for stmt in node.body:
+            self.visit(stmt)
         self._in_function -= 1
         self.pop_scope()
 
@@ -170,20 +189,32 @@ class ScopeVisitor(ast.NodeVisitor):
         self.visit_FunctionDef(node)
 
     def visit_Lambda(self, node: ast.Lambda) -> None:
-        self.push_scope()
+        for default in node.args.defaults:
+            self.visit(default)
+        for kw_default in node.args.kw_defaults:
+            if kw_default is not None:
+                self.visit(kw_default)
+        self.push_scope("function")
         for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
             self.add_name(arg.arg)
         if node.args.vararg:
             self.add_name(node.args.vararg.arg)
         if node.args.kwarg:
             self.add_name(node.args.kwarg.arg)
-        self.generic_visit(node)
+        self.visit(node.body)
         self.pop_scope()
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
+        for dec in node.decorator_list:
+            self.visit(dec)
+        for base in node.bases:
+            self.visit(base)
+        for kw in node.keywords:
+            self.visit(kw.value)
         self.add_name(node.name)
         self.push_scope("class")
-        self.generic_visit(node)
+        for stmt in node.body:
+            self.visit(stmt)
         self.pop_scope()
 
     def visit_Global(self, node: ast.Global) -> None:
