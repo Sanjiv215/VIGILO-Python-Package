@@ -23,7 +23,7 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ),
     (
         "Private Cryptographic Key",
-        re.compile(r"-----BEGIN (?:RSA|EC|OPENSSH|DSA|PGP)? PRIVATE KEY-----"),
+        re.compile(r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----"),
     ),
     (
         "Database Connection String with Credentials",
@@ -39,7 +39,9 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _DB_URL_CREDS_RE = re.compile(
     r"((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s]+:[^@\s]+(@[^/\s]+/[^?\s]+)"
 )
-_PRIVATE_KEY_HEADER_RE = re.compile(r"-----BEGIN (?:RSA|EC|OPENSSH|DSA|PGP)? PRIVATE KEY-----.*")
+_PRIVATE_KEY_HEADER_RE = re.compile(
+    r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----.*"
+)
 _INLINE_SENSITIVE_ASSIGN_RE = re.compile(
     r"""(?P<prefix>(?:["']?(?:(?:api|secret|auth|jwt|private|client|db|database|admin|service|access|master|encryption|token|session)[-_]?(?:key|secret|token|password|pass|cred|credential)s?|(?:password|passwd|secret|token|api_?key)|[a-zA-Z0-9_]*_(?:key|secret|token|password|credential|apikey))["']?\s*(?::|=)\s*)(?P<quote>["'`]))(?P<val>[^"'`\r\n]{8,})(?P=quote)""",
     re.IGNORECASE,

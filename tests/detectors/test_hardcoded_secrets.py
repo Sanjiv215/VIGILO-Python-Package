@@ -90,6 +90,24 @@ dynamic_key = "prefix_" + get_env_value()
         deep_code = f"api_key = {deep_expr}\n"
         self.assertEqual(len(self._scan(deep_code)), 0)
 
+    def test_pkcs8_private_key_headers_and_public_negatives(self) -> None:
+        vuln_code = """
+k1 = "-----BEGIN PRIVATE KEY-----"
+k2 = "-----BEGIN ENCRYPTED PRIVATE KEY-----"
+k3 = "-----BEGIN RSA PRIVATE KEY-----"
+"""
+        findings = self._scan(vuln_code)
+        self.assertEqual(len(findings), 3)
+        self.assertTrue(all(f.detector.id == "VIGILO-006" for f in findings))
+
+        safe_code = """
+p1 = "-----BEGIN PUBLIC KEY-----"
+p2 = "-----BEGIN RSA PUBLIC KEY-----"
+p3 = "-----BEGIN CERTIFICATE-----"
+p4 = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
+"""
+        self.assertEqual(len(self._scan(safe_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

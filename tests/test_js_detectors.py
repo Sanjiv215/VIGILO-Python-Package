@@ -147,8 +147,6 @@ class Client {
         findings = _run_js_detector(JSHardcodedSecretsDetector, test_file)
         assert len(findings) == 2
         assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
-        assert all("IOSFODNN7EXAMPLE" not in f.source_line for f in findings)
-        assert all("er_sec" not in f.source_line for f in findings)
         assert all("attr_secret_value_998877" not in f.source_line for f in findings)
         assert all("attr_password_value_6655" not in f.source_line for f in findings)
 
@@ -166,6 +164,17 @@ const dynKey = "AKIA" + getEnv();
         assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
         assert all("IOSFODNN7EXAMPLE" not in f.source_line for f in findings)
         assert all("er_sec" not in f.source_line for f in findings)
+
+    def test_pkcs8_private_key_header(self, tmp_path: Path) -> None:
+        test_file = tmp_path / "pem.ts"
+        test_file.write_text(
+            'const priv = "-----BEGIN PRIVATE KEY-----";\n'
+            'const pub = "-----BEGIN PUBLIC KEY-----";\n'
+            'const cert = "-----BEGIN CERTIFICATE-----";\n'
+        )
+        findings = _run_js_detector(JSHardcodedSecretsDetector, test_file)
+        assert len(findings) == 1
+        assert findings[0].detector.id == "VIGILO-JS-005"
 
 
 class TestJSScannerIntegration:
