@@ -110,16 +110,26 @@ class HardcodedSecretsDetector(BaseDetector):
 
         return None
 
+    @staticmethod
+    def _target_name(target: ast.AST) -> str | None:
+        if isinstance(target, ast.Name):
+            return target.id
+        if isinstance(target, ast.Attribute):
+            return target.attr
+        return None
+
     def run(self, tree: ast.Module, file_path: Path, source: str) -> list[Finding]:
         findings: list[Finding] = []
         reported_lines: set[int] = set()
 
         for node in ast.walk(tree):
-            # Check variable assignments: foo = "secret"
+            # Check variable / attribute assignments: foo = "secret", self.api_key = "secret"
             if isinstance(node, ast.Assign):
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     val = node.value.value
-                    var_names = [t.id for t in node.targets if isinstance(t, ast.Name)]
+                    var_names = [
+                        name for t in node.targets if (name := self._target_name(t)) is not None
+                    ]
                     name_hint = var_names[0] if var_names else None
                     finding = self._check_string_val(
                         val, node.value, file_path, source, name_hint=name_hint
@@ -128,11 +138,11 @@ class HardcodedSecretsDetector(BaseDetector):
                         reported_lines.add(finding.location.line)
                         findings.append(finding)
 
-            # Check annotated assignments: foo: str = "secret"
+            # Check annotated assignments: foo: str = "secret", self.api_key: str = "secret"
             elif isinstance(node, ast.AnnAssign) and node.value:
                 if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
                     val = node.value.value
-                    name_hint = node.target.id if isinstance(node.target, ast.Name) else None
+                    name_hint = self._target_name(node.target)
                     finding = self._check_string_val(
                         val, node.value, file_path, source, name_hint=name_hint
                     )

@@ -52,6 +52,24 @@ short = "abc"
         findings = self._scan(code)
         self.assertEqual(len(findings), 0)
 
+    def test_sensitive_attribute_assignments(self) -> None:
+        code = """
+class Config:
+    def __init__(self):
+        self.api_key = "real_secret_value_987654"
+        self.db_password: str = "SuperSecretAttrPass!9"
+        self.app_name = "my_cool_application"
+settings.SECRET_TOKEN = "token_attr_value_abcdef12"
+"""
+        findings = self._scan(code)
+        self.assertEqual(len(findings), 3)
+        self.assertTrue(all(f.detector.id == "VIGILO-006" for f in findings))
+        # Ensure values are redacted in source_line
+        for f in findings:
+            self.assertNotIn("real_secret_value_987654", f.source_line)
+            self.assertNotIn("SuperSecretAttrPass!9", f.source_line)
+            self.assertNotIn("token_attr_value_abcdef12", f.source_line)
+
 
 if __name__ == "__main__":
     unittest.main()

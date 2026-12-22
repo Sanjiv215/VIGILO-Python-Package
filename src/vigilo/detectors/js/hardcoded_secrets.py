@@ -114,7 +114,15 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                     val_node = node.child_by_field_name("right")
 
                 if key_node is not None and val_node is not None:
-                    key_name = get_node_text(key_node, source_bytes).strip("'\"`")
+                    if key_node.type == "member_expression":
+                        prop_node = key_node.child_by_field_name("property")
+                        key_name = (
+                            get_node_text(prop_node, source_bytes).strip("'\"`")
+                            if prop_node is not None
+                            else ""
+                        )
+                    else:
+                        key_name = get_node_text(key_node, source_bytes).strip("'\"`")
                     if self.SENSITIVE_NAMES.match(key_name):
                         if val_node.type in ("string", "template_string"):
                             raw_val = self._strip_quotes(get_node_text(val_node, source_bytes))

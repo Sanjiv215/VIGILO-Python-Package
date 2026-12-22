@@ -131,6 +131,25 @@ const my_custom_secret = "super_unpredictable_secret_val_123";
         assert len(findings) == 4
         assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
 
+    def test_attribute_assignment_secrets(self, tmp_path: Path) -> None:
+        test_file = tmp_path / "attrs.ts"
+        test_file.write_text(
+            """
+class Client {
+  constructor() {
+    this.apiKey = "attr_secret_value_998877";
+    config.db_password = "attr_password_value_6655";
+    this.appName = "safe_application_name";
+  }
+}
+"""
+        )
+        findings = _run_js_detector(JSHardcodedSecretsDetector, test_file)
+        assert len(findings) == 2
+        assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
+        assert all("attr_secret_value_998877" not in f.source_line for f in findings)
+        assert all("attr_password_value_6655" not in f.source_line for f in findings)
+
 
 class TestJSScannerIntegration:
     def test_scan_full_js_vulnerable_fixtures(self) -> None:
