@@ -71,6 +71,80 @@ def test_func(user_input):
         alias_call = func.body[5].value  # type: ignore[attr-defined]
         self.assertTrue(FlowAnalyzer.is_dynamic(alias_call.args[0], func))
 
+    def test_branch_local_constant_does_not_mask_dynamic_path(self) -> None:
+        cases = [
+            # Dynamic before conditional constant override
+            """
+def f(cond, user_input):
+    cmd = user_input
+    if cond:
+        cmd = "safe"
+    eval(cmd)
+""",
+            # Constant in if, dynamic in else
+            """
+def f(cond, user_input):
+    if cond:
+        cmd = "safe"
+    else:
+        cmd = user_input
+    eval(cmd)
+""",
+            # Dynamic in if, constant in else
+            """
+def f(cond, user_input):
+    if cond:
+        cmd = user_input
+    else:
+        cmd = "safe"
+    eval(cmd)
+""",
+            # Dynamic assigned only in branch after constant
+            """
+def f(cond, user_input):
+    cmd = "safe"
+    if cond:
+        cmd = user_input
+    eval(cmd)
+""",
+        ]
+        for code in cases:
+            tree = ast.parse(code)
+            func = tree.body[0]
+            assert isinstance(func, ast.FunctionDef)
+            eval_call = func.body[-1].value  # type: ignore[attr-defined]
+            self.assertTrue(FlowAnalyzer.is_dynamic(eval_call.args[0], func), code)
+
+    def test_both_branches_constant_stays_constant(self) -> None:
+        code = """
+def f(cond):
+    if cond:
+        cmd = "1 + 1"
+    else:
+        cmd = "2 + 2"
+    eval(cmd)
+"""
+        tree = ast.parse(code)
+        func = tree.body[0]
+        assert isinstance(func, ast.FunctionDef)
+        eval_call = func.body[-1].value  # type: ignore[attr-defined]
+        self.assertFalse(FlowAnalyzer.is_dynamic(eval_call.args[0], func))
+
+    def test_early_return_branch_preserves_safe_fallthrough(self) -> None:
+        code = """
+def f(cond, user_input):
+    cmd = "safe"
+    if cond:
+        cmd = user_input
+        return cmd
+    eval(cmd)
+"""
+        tree = ast.parse(code)
+        func = tree.body[0]
+        assert isinstance(func, ast.FunctionDef)
+        eval_call = func.body[-1].value  # type: ignore[attr-defined]
+        self.assertFalse(FlowAnalyzer.is_dynamic(eval_call.args[0], func))
+
 
 if __name__ == "__main__":
     unittest.main()
