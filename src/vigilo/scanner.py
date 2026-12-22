@@ -257,15 +257,12 @@ class Scanner:
         self.errors = []
         all_files: set[Path] = set()
         for target in self.config.paths:
-            try:
-                discovered = discover_files(
-                    target=target,
-                    exclude_patterns=self.config.exclude_patterns,
-                    follow_symlinks=self.config.follow_symlinks,
-                )
-                all_files.update(discovered)
-            except FileNotFoundError:
-                continue
+            discovered = discover_files(
+                target=target,
+                exclude_patterns=self.config.exclude_patterns,
+                follow_symlinks=self.config.follow_symlinks,
+            )
+            all_files.update(discovered)
 
         all_findings: list[Finding] = []
         for file_path in sorted(all_files):

@@ -234,6 +234,15 @@ class TestScanner(unittest.TestCase):
             self.assertEqual(by_file.get("multi.env"), 1)
             self.assertNotIn("safe.json", by_file)
 
+    def test_missing_scan_path_raises_file_not_found(self) -> None:
+        from vigilo import scan
+
+        missing = "/nonexistent/vigilo/scan/target"
+        with self.assertRaises(FileNotFoundError):
+            Scanner(ScanConfig(paths=[missing])).scan()
+        with self.assertRaises(FileNotFoundError):
+            scan(missing)
+
 
 if __name__ == "__main__":
     unittest.main()
