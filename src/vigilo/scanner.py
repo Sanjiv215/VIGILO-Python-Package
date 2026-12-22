@@ -15,12 +15,12 @@ from vigilo.detectors import (
     BaseDetector,
     BaseJSDetector,
 )
-from vigilo.detectors.config_secrets import scan_config_file
+from vigilo.detectors.config_secrets import scan_config_content
 from vigilo.detectors.syntax_error import SyntaxErrorDetector
 from vigilo.discovery import discover_files, get_file_language
-from vigilo.models import Finding, Severity
+from vigilo.models import Finding, ScanError, Severity
 from vigilo.parsers.js_parser import find_first_syntax_error, parse_js_ts
-from vigilo.redaction import redact_finding
+from vigilo.redaction import redact_finding, redact_text
 
 
 @dataclass
@@ -65,6 +65,28 @@ class Scanner:
 
         # Maintain legacy property self.detectors for backwards compatibility
         self.detectors: list[BaseDetector] = self.py_detectors
+        self.errors: list[ScanError] = []
+
+    @property
+    def incomplete(self) -> bool:
+        """Return True if any read, parse, or detector errors occurred."""
+        return bool(self.errors)
+
+    def _record_error(
+        self,
+        file_path: Path,
+        stage: str,
+        message: str,
+        detector_id: str | None = None,
+    ) -> None:
+        self.errors.append(
+            ScanError(
+                file=file_path,
+                stage=stage,
+                message=redact_text(message),
+                detector_id=detector_id,
+            )
+        )
 
     @staticmethod
     def parse_python_file(
@@ -100,6 +122,9 @@ class Scanner:
                 for detector in self.py_detectors:
                     if isinstance(detector, SyntaxErrorDetector):
                         return [detector.check_syntax_error(error, file_path, source)]
+            elif error is not None:
+                stage = "read" if str(error).startswith("Failed to read file") else "parse"
+                self._record_error(file_path, stage, str(error))
             return []
 
         findings: list[Finding] = []
@@ -107,8 +132,14 @@ class Scanner:
             try:
                 results = detector.run(tree, file_path, source)
                 findings.extend(results)
-            except Exception:  # noqa: S112
-                continue
+            except Exception as e:
+                det_id = getattr(detector.meta, "id", detector.__class__.__name__)
+                self._record_error(
+                    file_path,
+                    "detector",
+                    f"Detector {det_id} failed: {e}",
+                    detector_id=det_id,
+                )
 
         return findings
 
@@ -116,7 +147,8 @@ class Scanner:
         """Scan a JavaScript or TypeScript file using Tree-Sitter detectors."""
         try:
             source_bytes = file_path.read_bytes()
-        except Exception:
+        except Exception as e:
+            self._record_error(file_path, "read", f"Failed to read file: {e}")
             return []
 
         tree, source_str, raw_bytes, error = parse_js_ts(source_bytes, file_path)
@@ -128,8 +160,9 @@ class Scanner:
 
         # 1. Total parse failure (tree is None)
         if tree is None:
+            err_msg = error or "Failed to parse JS/TS syntax tree"
+            self._record_error(file_path, "parse", err_msg)
             if syntax_detector is not None:
-                err_msg = error or "Failed to parse JS/TS syntax tree"
                 return [
                     syntax_detector.check_js_syntax_error(
                         file_path=file_path,
@@ -169,10 +202,33 @@ class Scanner:
             try:
                 results = detector.run(tree, file_path, source_str, raw_bytes)
                 findings.extend(results)
-            except Exception:  # noqa: S112
-                continue
+            except Exception as e:
+                det_id = getattr(detector.meta, "id", detector.__class__.__name__)
+                self._record_error(
+                    file_path,
+                    "detector",
+                    f"Detector {det_id} failed: {e}",
+                    detector_id=det_id,
+                )
 
         return findings
+
+    def _scan_config_file(self, file_path: Path) -> list[Finding]:
+        try:
+            content = file_path.read_text(encoding="utf-8", errors="replace")
+        except Exception as e:
+            self._record_error(file_path, "read", f"Failed to read file: {e}")
+            return []
+        try:
+            return scan_config_content(file_path, content)
+        except Exception as e:
+            self._record_error(
+                file_path,
+                "detector",
+                f"Config scanner failed: {e}",
+                detector_id="VIGILO-006",
+            )
+            return []
 
     def scan_file(self, file_path: Path) -> list[Finding]:
         """Route file to appropriate language scanner based on extension."""
@@ -189,7 +245,7 @@ class Scanner:
             if has_secrets_detector or (
                 self.config.categories is None or "security" in self.config.categories
             ):
-                return scan_config_file(file_path)
+                return self._scan_config_file(file_path)
         return []
 
     def scan(self) -> list[Finding]:
@@ -198,6 +254,7 @@ class Scanner:
         Returns:
             Sorted and filtered list of findings.
         """
+        self.errors = []
         all_files: set[Path] = set()
         for target in self.config.paths:
             try:

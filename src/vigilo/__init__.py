@@ -7,7 +7,7 @@ from pathlib import Path
 
 from vigilo._version import __version__
 from vigilo.detectors import ALL_DETECTORS, CORRECTNESS_DETECTORS, SECURITY_DETECTORS
-from vigilo.models import DetectorMeta, Finding, Location, Severity
+from vigilo.models import DetectorMeta, Finding, Location, ScanError, Severity
 from vigilo.scanner import ScanConfig, Scanner
 
 
@@ -52,6 +52,7 @@ __all__ = [
     "Finding",
     "Location",
     "ScanConfig",
+    "ScanError",
     "Scanner",
     "Severity",
     "__version__",

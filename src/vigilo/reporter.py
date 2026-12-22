@@ -7,7 +7,7 @@ import re
 from collections.abc import Sequence
 
 from vigilo._version import __version__
-from vigilo.models import Finding, Severity
+from vigilo.models import Finding, ScanError, Severity
 from vigilo.redaction import redact_text
 
 # ANSI Color Codes
@@ -50,9 +50,29 @@ def _severity_color(sev: Severity, use_color: bool) -> str:
     return f"{BOLD}{CYAN}"
 
 
-def format_text_report(findings: Sequence[Finding], use_color: bool = True) -> str:
+def _format_text_errors(errors: Sequence[ScanError], use_color: bool) -> list[str]:
+    dim = DIM if use_color else ""
+    reset = RESET if use_color else ""
+    bold = BOLD if use_color else ""
+    err_color = f"{BOLD}{YELLOW}" if use_color else ""
+
+    lines = [f"  {err_color}⚠ Scan incomplete: {len(errors)} error(s) encountered{reset}"]
+    for err in errors:
+        det = f" ({err.detector_id})" if err.detector_id else ""
+        loc = sanitize_terminal_text(str(err.file))
+        msg = sanitize_terminal_text(redact_text(err.message))
+        lines.append(f"  {dim}│{reset} {bold}{loc}{reset} [{err.stage}]{det}: {msg}")
+    lines.append("")
+    return lines
+
+
+def format_text_report(
+    findings: Sequence[Finding],
+    use_color: bool = True,
+    errors: Sequence[ScanError] = (),
+) -> str:
     """Format findings as human-readable CLI text output."""
-    if not findings:
+    if not findings and not errors:
         prefix = f"{BOLD}{GREEN}✓{RESET} " if use_color else "✓ "
         return f"\n{prefix}No security vulnerabilities or correctness issues found.\n"
 
@@ -99,28 +119,36 @@ def format_text_report(findings: Sequence[Finding], use_color: bool = True) -> s
         lines.append(f"  {dim}│{reset} {bold}Fix:{reset} {sanitized_hint}")
         lines.append("")
 
-    total = len(findings)
-    sum_color = f"{BOLD}{RED}" if use_color else ""
-    sec = cat_counts.get("security", 0)
-    corr = cat_counts.get("correctness", 0)
+    if findings:
+        total = len(findings)
+        sum_color = f"{BOLD}{RED}" if use_color else ""
+        sec = cat_counts.get("security", 0)
+        corr = cat_counts.get("correctness", 0)
 
-    if corr > 0 and sec > 0:
-        counts_str = f"{counts['high']} high, {counts['medium']} medium, {counts['low']} low"
-        breakdown = f"({sec} security, {corr} correctness | {counts_str})"
-    else:
-        breakdown = f"({counts['high']} high, {counts['medium']} medium, {counts['low']} low)"
+        if corr > 0 and sec > 0:
+            counts_str = f"{counts['high']} high, {counts['medium']} medium, {counts['low']} low"
+            breakdown = f"({sec} security, {corr} correctness | {counts_str})"
+        else:
+            breakdown = f"({counts['high']} high, {counts['medium']} medium, {counts['low']} low)"
 
-    label = "issues" if corr > 0 else "vulnerabilities"
-    summary = f"  {sum_color}✖ {total} {label} found{reset} {breakdown}\n"
-    lines.append(summary)
+        label = "issues" if corr > 0 else "vulnerabilities"
+        summary = f"  {sum_color}✖ {total} {label} found{reset} {breakdown}\n"
+        lines.append(summary)
+
+    if errors:
+        lines.extend(_format_text_errors(errors, use_color))
 
     return "\n".join(lines)
 
 
-def format_json_report(findings: Sequence[Finding]) -> str:
+def format_json_report(
+    findings: Sequence[Finding],
+    errors: Sequence[ScanError] = (),
+) -> str:
     """Format findings as structured JSON string."""
     data = {
         "version": __version__,
+        "complete": not errors,
         "findings": [
             {
                 "id": f.detector.id,
@@ -143,6 +171,15 @@ def format_json_report(findings: Sequence[Finding]) -> str:
             }
             for f in findings
         ],
+        "errors": [
+            {
+                "file": str(e.file),
+                "stage": e.stage,
+                "detector_id": e.detector_id,
+                "message": sanitize_terminal_text(redact_text(e.message)),
+            }
+            for e in errors
+        ],
         "summary": {
             "total": len(findings),
             "security": sum(1 for f in findings if f.category == "security"),
@@ -150,6 +187,7 @@ def format_json_report(findings: Sequence[Finding]) -> str:
             "high": sum(1 for f in findings if f.severity == Severity.HIGH),
             "medium": sum(1 for f in findings if f.severity == Severity.MEDIUM),
             "low": sum(1 for f in findings if f.severity == Severity.LOW),
+            "errors": len(errors),
         },
     }
     return json.dumps(data, indent=2)
@@ -159,8 +197,9 @@ def format_report(
     findings: Sequence[Finding],
     output_format: str = "text",
     use_color: bool = True,
+    errors: Sequence[ScanError] = (),
 ) -> str:
     """Format findings according to specified format."""
     if output_format.lower() == "json":
-        return format_json_report(findings)
-    return format_text_report(findings, use_color=use_color)
+        return format_json_report(findings, errors=errors)
+    return format_text_report(findings, use_color=use_color, errors=errors)

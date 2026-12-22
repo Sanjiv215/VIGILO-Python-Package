@@ -167,10 +167,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         sys.stderr.write(f"Scan error: {e}\n")
         return 2
 
-    report_str = format_report(findings, output_format=out_format, use_color=use_color)
+    report_str = format_report(
+        findings,
+        output_format=out_format,
+        use_color=use_color,
+        errors=scanner.errors,
+    )
     print(report_str)
 
-    # Exit code: 1 if findings present, 0 if clean
+    # Exit code: 2 if scan was incomplete/errored, 1 if findings present, 0 if clean
+    if scanner.errors:
+        return 2
     return 1 if findings else 0
 
 

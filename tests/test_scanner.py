@@ -117,6 +117,97 @@ class TestScanner(unittest.TestCase):
             self.assertEqual(files_found, {".env", "settings.json", "config.yaml"})
             self.assertTrue(all(f.detector.id == "VIGILO-006" for f in findings))
 
+    def test_detector_and_read_errors_surface_as_incomplete(self) -> None:
+        from unittest.mock import patch
+
+        from vigilo.cli import main
+        from vigilo.reporter import format_json_report, format_text_report
+
+        class FailingDetector(BaseDetector):
+            meta = DetectorMeta(
+                id="FAIL-001",
+                name="Failing Detector",
+                cwe=None,
+                description="Always raises",
+                severity=Severity.LOW,
+            )
+
+            def run(self, tree: ast.Module, file_path: Path, source: str) -> list[Finding]:
+                raise RuntimeError("boom")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            py_file = tmp / "sample.py"
+            py_file.write_text("x = 1\n")
+
+            scanner = Scanner(ScanConfig(paths=[py_file], detectors=[FailingDetector]))
+            findings = scanner.scan()
+            self.assertEqual(findings, [])
+            self.assertTrue(scanner.incomplete)
+            self.assertEqual(len(scanner.errors), 1)
+            self.assertEqual(scanner.errors[0].stage, "detector")
+            self.assertEqual(scanner.errors[0].detector_id, "FAIL-001")
+
+            text_out = format_text_report(findings, use_color=False, errors=scanner.errors)
+            self.assertIn("Scan incomplete", text_out)
+            self.assertNotIn("No security vulnerabilities or correctness issues found", text_out)
+
+            json_out = format_json_report(findings, errors=scanner.errors)
+            import json
+
+            parsed = json.loads(json_out)
+            self.assertFalse(parsed["complete"])
+            self.assertEqual(parsed["summary"]["errors"], 1)
+
+            # Unreadable JS/TS and config files must surface errors
+            js_file = tmp / "a.js"
+            js_file.write_text("const a = 1;\n")
+            cfg_file = tmp / ".env"
+            cfg_file.write_text("FOO=bar\n")
+
+            with patch.object(Path, "read_bytes", side_effect=PermissionError("denied")):
+                js_scanner = Scanner(ScanConfig(paths=[js_file]))
+                js_scanner.scan()
+                self.assertTrue(js_scanner.incomplete)
+                self.assertEqual(js_scanner.errors[0].stage, "read")
+
+            with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+                cfg_scanner = Scanner(ScanConfig(paths=[cfg_file]))
+                cfg_scanner.scan()
+                self.assertTrue(cfg_scanner.incomplete)
+                self.assertEqual(cfg_scanner.errors[0].stage, "read")
+
+            # CLI must return exit code 2 on incomplete scan
+            import io
+            import sys
+
+            out = io.StringIO()
+            old_stdout = sys.stdout
+            try:
+                sys.stdout = out
+                with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+                    code = main(["scan", str(py_file), "--no-color"])
+            finally:
+                sys.stdout = old_stdout
+            self.assertEqual(code, 2)
+            self.assertIn("Scan incomplete", out.getvalue())
+
+    def test_clean_scan_reports_complete(self) -> None:
+        import json
+
+        from vigilo.reporter import format_json_report
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "ok.py").write_text("x = 1\n")
+            scanner = Scanner(ScanConfig(paths=[tmp]))
+            findings = scanner.scan()
+            self.assertFalse(scanner.incomplete)
+            self.assertEqual(scanner.errors, [])
+            parsed = json.loads(format_json_report(findings, errors=scanner.errors))
+            self.assertTrue(parsed["complete"])
+            self.assertEqual(parsed["summary"]["errors"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

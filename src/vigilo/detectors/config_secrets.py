@@ -28,13 +28,8 @@ KEY_VALUE_REGEX = re.compile(
 )
 
 
-def scan_config_file(file_path: Path) -> list[Finding]:
-    """Scan a config or env file for hardcoded credentials and high-entropy secrets."""
-    try:
-        content = file_path.read_text(encoding="utf-8", errors="replace")
-    except Exception:
-        return []
-
+def scan_config_content(file_path: Path, content: str) -> list[Finding]:
+    """Scan config or env file text for hardcoded credentials and high-entropy secrets."""
     findings: list[Finding] = []
     lines = content.splitlines()
 
@@ -109,3 +104,9 @@ def scan_config_file(file_path: Path) -> list[Finding]:
                     )
 
     return findings
+
+
+def scan_config_file(file_path: Path) -> list[Finding]:
+    """Scan a config or env file for hardcoded credentials and high-entropy secrets."""
+    content = file_path.read_text(encoding="utf-8", errors="replace")
+    return scan_config_content(file_path, content)

@@ -113,3 +113,13 @@ class Finding:
     source_line: str = ""
     category: str = "security"  # "security" or "correctness"
     language: str = "python"  # "python", "javascript", "typescript"
+
+
+@dataclass(frozen=True)
+class ScanError:
+    """An operational error preventing complete scanning of a file or detector."""
+
+    file: Path
+    stage: str  # "read", "parse", "detector"
+    message: str
+    detector_id: str | None = None
