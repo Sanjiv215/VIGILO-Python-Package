@@ -297,6 +297,24 @@ def safe_task():
             self.assertEqual(c02[0].location.line, 6)
             self.assertIn("exc", c02[0].message)
 
+    def test_class_namespace_not_visible_in_methods(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "cls_scope.py").write_text(
+                "class Demo:\n"
+                "    attr = 10\n"
+                "    doubled = attr * 2\n"
+                "    items = [x + 1 for x in [attr]]\n"
+                "    def method(self):\n"
+                "        return attr\n"
+                "    def safe_method(self):\n"
+                "        return self.attr\n"
+            )
+            c02 = [f for f in scan(tmp / "cls_scope.py") if f.detector.id == "VIGILO-C02"]
+            self.assertEqual(len(c02), 1)
+            self.assertEqual(c02[0].location.line, 6)
+            self.assertIn("attr", c02[0].message)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -95,6 +95,7 @@ class ScopeVisitor(ast.NodeVisitor):
 
     def __init__(self, tree: ast.Module | None = None) -> None:
         self.scopes: list[set[str]] = [set(BUILTIN_NAMES)]
+        self.scope_kinds: list[str] = ["module"]
         self.deferred_module_names: set[str] = set()
         self.undefined_nodes: list[tuple[ast.Name, str]] = []
         self.has_star_import = False
@@ -107,11 +108,13 @@ class ScopeVisitor(ast.NodeVisitor):
                 tree.body, self.deferred_module_names, include_vars=False
             )
 
-    def push_scope(self) -> None:
+    def push_scope(self, kind: str = "function") -> None:
         self.scopes.append(set())
+        self.scope_kinds.append(kind)
 
     def pop_scope(self) -> None:
         self.scopes.pop()
+        self.scope_kinds.pop()
 
     def add_name(self, name: str) -> None:
         self.scopes[-1].add(name)
@@ -119,7 +122,14 @@ class ScopeVisitor(ast.NodeVisitor):
     def is_defined(self, name: str) -> bool:
         if self.has_star_import:
             return True
-        for scope in reversed(self.scopes):
+        if name in self.scopes[-1]:
+            return True
+        # Class bodies are not enclosing lexical scopes for nested functions/lambdas/classes
+        for scope, kind in zip(
+            reversed(self.scopes[:-1]), reversed(self.scope_kinds[:-1]), strict=True
+        ):
+            if kind == "class":
+                continue
             if name in scope:
                 return True
         if self._in_function > 0 and name in self.deferred_module_names:
@@ -172,7 +182,7 @@ class ScopeVisitor(ast.NodeVisitor):
 
     def visit_ClassDef(self, node: ast.ClassDef) -> None:
         self.add_name(node.name)
-        self.push_scope()
+        self.push_scope("class")
         self.generic_visit(node)
         self.pop_scope()
 
@@ -238,37 +248,39 @@ class ScopeVisitor(ast.NodeVisitor):
                 self.undefined_nodes.append((node, node.id))
         self.generic_visit(node)
 
-    def visit_ListComp(self, node: ast.ListComp) -> None:
-        self.push_scope()
-        for gen in node.generators:
+    def _visit_comprehension(
+        self,
+        node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp,
+    ) -> None:
+        # Outermost iterable is evaluated in the enclosing scope (e.g. class body)
+        if node.generators:
+            self.visit(node.generators[0].iter)
+        self.push_scope("comp")
+        for idx, gen in enumerate(node.generators):
+            if idx > 0:
+                self.visit(gen.iter)
             for target_name in _extract_target_names(gen.target):
                 self.add_name(target_name)
-        self.generic_visit(node)
+            for if_expr in gen.ifs:
+                self.visit(if_expr)
+        if isinstance(node, ast.DictComp):
+            self.visit(node.key)
+            self.visit(node.value)
+        else:
+            self.visit(node.elt)
         self.pop_scope()
+
+    def visit_ListComp(self, node: ast.ListComp) -> None:
+        self._visit_comprehension(node)
 
     def visit_SetComp(self, node: ast.SetComp) -> None:
-        self.push_scope()
-        for gen in node.generators:
-            for target_name in _extract_target_names(gen.target):
-                self.add_name(target_name)
-        self.generic_visit(node)
-        self.pop_scope()
+        self._visit_comprehension(node)
 
     def visit_DictComp(self, node: ast.DictComp) -> None:
-        self.push_scope()
-        for gen in node.generators:
-            for target_name in _extract_target_names(gen.target):
-                self.add_name(target_name)
-        self.generic_visit(node)
-        self.pop_scope()
+        self._visit_comprehension(node)
 
     def visit_GeneratorExp(self, node: ast.GeneratorExp) -> None:
-        self.push_scope()
-        for gen in node.generators:
-            for target_name in _extract_target_names(gen.target):
-                self.add_name(target_name)
-        self.generic_visit(node)
-        self.pop_scope()
+        self._visit_comprehension(node)
 
 
 def _extract_target_names(target: ast.AST) -> list[str]:
