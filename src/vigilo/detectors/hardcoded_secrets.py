@@ -4,37 +4,13 @@ from __future__ import annotations
 
 import ast
 import re
+from dataclasses import replace
 from pathlib import Path
 
 from vigilo.detectors.base import BaseDetector
 from vigilo.models import DetectorMeta, Finding, Severity
-
-COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("AWS Access Key ID", re.compile(r"AKIA[0-9A-Z]{16}")),
-    (
-        "GitHub Personal Access Token",
-        re.compile(r"(?:ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}"),
-    ),
-    ("Stripe API Key", re.compile(r"(?:sk|pk)_(?:live|test)_[0-9a-zA-Z]{24,}")),
-    ("Slack Token", re.compile(r"xox[baprs]-[0-9a-zA-Z]{10,48}")),
-    (
-        "JWT Authentication Token",
-        re.compile(r"eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}"),
-    ),
-    (
-        "Private Cryptographic Key",
-        re.compile(r"-----BEGIN (?:RSA|EC|OPENSSH|DSA|PGP)? PRIVATE KEY-----"),
-    ),
-    (
-        "Database Connection String with Credentials",
-        re.compile(
-            r"(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://[^:\s]+:[^@\s]+@[^/\s]+/[^?\s]+"
-        ),
-    ),
-    ("OpenAI API Key", re.compile(r"sk-[a-zA-Z0-9]{32,}")),
-    ("Google API Key", re.compile(r"AIza[0-9A-Za-z-_]{35}")),
-    ("SendGrid API Key", re.compile(r"SG\.[a-zA-Z0-9_\-\.]{66}")),
-]
+from vigilo.redaction import COMMON_SECRET_PATTERNS as COMMON_SECRET_PATTERNS
+from vigilo.redaction import redact_value_in_line
 
 SENSITIVE_VARIABLE_NAMES = re.compile(
     r"(?:(?:api|secret|auth|jwt|private|client|db|database|admin|service|access|master|encryption|token|session)[-_]?(?:key|secret|token|password|pass|cred|credential)s?|"
@@ -63,6 +39,35 @@ class HardcodedSecretsDetector(BaseDetector):
         severity=Severity.HIGH,
     )
 
+    def _redacted_finding(
+        self,
+        node: ast.AST,
+        file_path: Path,
+        source: str,
+        val: str,
+        message: str,
+        fix_hint: str,
+    ) -> Finding:
+        finding = self.create_finding(
+            node=node,
+            file_path=file_path,
+            source=source,
+            message=message,
+            fix_hint=fix_hint,
+            confidence="high",
+        )
+        span: tuple[int, int] | None = None
+        lineno = getattr(node, "lineno", 0)
+        end_lineno = getattr(node, "end_lineno", None)
+        col = getattr(node, "col_offset", None)
+        end_col = getattr(node, "end_col_offset", None)
+        if end_lineno == lineno and col is not None and end_col is not None:
+            span = (col, end_col)
+        return replace(
+            finding,
+            source_line=redact_value_in_line(finding.source_line, val, span=span),
+        )
+
     def _check_string_val(
         self,
         val: str,
@@ -75,32 +80,32 @@ class HardcodedSecretsDetector(BaseDetector):
         # 1. Check known high-entropy / signature patterns
         for pattern_name, regex in COMMON_SECRET_PATTERNS:
             if regex.search(val):
-                return self.create_finding(
+                return self._redacted_finding(
                     node=node,
                     file_path=file_path,
                     source=source,
+                    val=val,
                     message=f"Hardcoded {pattern_name} detected in source code.",
                     fix_hint=(
                         "Store secrets in environment variables (e.g. os.environ) or "
                         "vault managers."
                     ),
-                    confidence="high",
                 )
 
         # 2. Check sensitive variable / key names
         if name_hint and SENSITIVE_VARIABLE_NAMES.match(name_hint):
             prefixes = ("http://", "https://", "/", "./", "../")
             if len(val) >= 8 and not PLACEHOLDER_REGEX.match(val) and not val.startswith(prefixes):
-                return self.create_finding(
+                return self._redacted_finding(
                     node=node,
                     file_path=file_path,
                     source=source,
+                    val=val,
                     message=f"Hardcoded secret assigned to sensitive variable '{name_hint}'.",
                     fix_hint=(
                         "Load sensitive credentials dynamically from environment variables "
                         "(e.g. os.getenv) or secret managers."
                     ),
-                    confidence="high",
                 )
 
         return None
@@ -170,15 +175,15 @@ class HardcodedSecretsDetector(BaseDetector):
                 if lineno not in reported_lines:
                     for pattern_name, regex in COMMON_SECRET_PATTERNS:
                         if regex.search(node.value):
-                            finding = self.create_finding(
+                            finding = self._redacted_finding(
                                 node=node,
                                 file_path=file_path,
                                 source=source,
+                                val=node.value,
                                 message=f"Hardcoded {pattern_name} detected in source code.",
                                 fix_hint=(
                                     "Store secrets in environment variables or vault managers."
                                 ),
-                                confidence="high",
                             )
                             reported_lines.add(lineno)
                             findings.append(finding)

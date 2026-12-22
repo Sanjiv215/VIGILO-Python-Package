@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from pathlib import Path
 
 import tree_sitter
@@ -10,6 +11,7 @@ import tree_sitter
 from vigilo.detectors.js.base import BaseJSDetector
 from vigilo.models import DetectorMeta, Finding, Severity
 from vigilo.parsers.js_parser import get_node_text, walk_tree
+from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_value_in_line
 
 
 class JSHardcodedSecretsDetector(BaseJSDetector):
@@ -25,33 +27,7 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
         language="javascript",
     )
 
-    # Specific credential patterns
-    PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-        ("AWS Access Key ID", re.compile(r"AKIA[0-9A-Z]{16}")),
-        (
-            "GitHub Personal Access Token",
-            re.compile(r"(?:ghp|gho|ghu|ghs|ghr)_[a-zA-Z0-9]{36}|github_pat_[a-zA-Z0-9_]{82}"),
-        ),
-        ("Stripe API Key", re.compile(r"(?:sk|pk)_(?:live|test)_[0-9a-zA-Z]{24,}")),
-        ("Slack Token", re.compile(r"xox[baprs]-[0-9a-zA-Z]{10,48}")),
-        (
-            "JWT Authentication Token",
-            re.compile(r"eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}"),
-        ),
-        (
-            "Private Cryptographic Key",
-            re.compile(r"-----BEGIN (?:RSA|EC|OPENSSH|DSA|PGP)? PRIVATE KEY-----"),
-        ),
-        (
-            "Database Connection String with Credentials",
-            re.compile(
-                r"(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://[^:\s]+:[^@\s]+@[^/\s]+/[^?\s]+"
-            ),
-        ),
-        ("OpenAI API Key", re.compile(r"sk-[a-zA-Z0-9]{32,}")),
-        ("Google API Key", re.compile(r"AIza[0-9A-Za-z-_]{35}")),
-        ("SendGrid API Key", re.compile(r"SG\.[a-zA-Z0-9_\-\.]{66}")),
-    ]
+    PATTERNS: list[tuple[str, re.Pattern[str]]] = COMMON_SECRET_PATTERNS
 
     # Sensitive key/variable names
     SENSITIVE_NAMES = re.compile(
@@ -98,17 +74,21 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
 
                 for name, pattern in self.PATTERNS:
                     if pattern.search(val):
+                        finding = self.create_finding(
+                            node=node,
+                            file_path=file_path,
+                            source_str=source_str,
+                            message=f"Hardcoded {name} detected in source code.",
+                            fix_hint=(
+                                "Store secrets in environment variables (process.env) or "
+                                "vault managers."
+                            ),
+                            confidence="high",
+                        )
                         findings.append(
-                            self.create_finding(
-                                node=node,
-                                file_path=file_path,
-                                source_str=source_str,
-                                message=f"Hardcoded {name} detected in source code.",
-                                fix_hint=(
-                                    "Store secrets in environment variables (process.env) or "
-                                    "vault managers."
-                                ),
-                                confidence="high",
+                            replace(
+                                finding,
+                                source_line=redact_value_in_line(finding.source_line, val),
                             )
                         )
                         break
@@ -145,20 +125,26 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                                 and not raw_val.startswith(prefixes)
                             ):
                                 if not any(p[1].search(raw_val) for p in self.PATTERNS):
+                                    finding = self.create_finding(
+                                        node=node,
+                                        file_path=file_path,
+                                        source_str=source_str,
+                                        message=(
+                                            f"Hardcoded secret assigned to sensitive variable "
+                                            f"'{key_name}'."
+                                        ),
+                                        fix_hint=(
+                                            "Load sensitive credentials dynamically using "
+                                            "process.env or secret managers."
+                                        ),
+                                        confidence="high",
+                                    )
                                     findings.append(
-                                        self.create_finding(
-                                            node=node,
-                                            file_path=file_path,
-                                            source_str=source_str,
-                                            message=(
-                                                f"Hardcoded secret assigned to sensitive variable "
-                                                f"'{key_name}'."
+                                        replace(
+                                            finding,
+                                            source_line=redact_value_in_line(
+                                                finding.source_line, raw_val
                                             ),
-                                            fix_hint=(
-                                                "Load sensitive credentials dynamically using "
-                                                "process.env or secret managers."
-                                            ),
-                                            confidence="high",
                                         )
                                     )
 

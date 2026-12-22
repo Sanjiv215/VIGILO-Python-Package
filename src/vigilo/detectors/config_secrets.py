@@ -6,11 +6,11 @@ import re
 from pathlib import Path
 
 from vigilo.detectors.hardcoded_secrets import (
-    COMMON_SECRET_PATTERNS,
     PLACEHOLDER_REGEX,
     SENSITIVE_VARIABLE_NAMES,
 )
 from vigilo.models import DetectorMeta, Finding, Location, Severity
+from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_value_in_line
 
 CONFIG_META = DetectorMeta(
     id="VIGILO-006",
@@ -61,7 +61,7 @@ def scan_config_file(file_path: Path) -> list[Finding]:
                         fix_hint="Store secrets in secure vault managers or injection mechanisms.",
                         severity=Severity.HIGH,
                         confidence="high",
-                        source_line=line,
+                        source_line=redact_value_in_line(line, match.group(0)),
                         category="security",
                         language="config",
                     )
@@ -102,7 +102,7 @@ def scan_config_file(file_path: Path) -> list[Finding]:
                             ),
                             severity=Severity.HIGH,
                             confidence="high",
-                            source_line=line,
+                            source_line=redact_value_in_line(line, raw_val),
                             category="security",
                             language="config",
                         )

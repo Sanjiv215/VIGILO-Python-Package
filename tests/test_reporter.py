@@ -188,6 +188,61 @@ class TestReporter(unittest.TestCase):
         self.assertIn("[CORRECTNESS] VIGILO-C03 Unused Import / Variable", report)
         self.assertNotIn("Unused Import/ Variable", report)
 
+    def test_redaction_text_json_and_cross_rule(self) -> None:
+        import tempfile
+
+        from vigilo.scanner import ScanConfig, Scanner
+
+        fake_aws = "AKIAIOSFODNN7EXAMPLE"
+        fake_pass = "Sup3rS3cret!PassValue"
+        fake_db_url = "postgres://admin:db_secret_pw@db.internal:5432/appdb"
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "app.py").write_text(
+                f'aws_id = "{fake_aws}"\n'
+                f'db_password = "{fake_pass}"\n'
+                f'def run(x):\n    eval(f"{fake_aws} {{x}}")\n'
+            )
+            (tmp / ".env").write_text(f"DATABASE_URL={fake_db_url}\n")
+            (tmp / "cfg.ts").write_text(f'const apiSecret = "{fake_pass}";\n')
+
+            findings = Scanner(ScanConfig(paths=[tmp])).scan()
+            text_out = format_text_report(findings, use_color=False)
+            json_out = format_json_report(findings)
+            parsed = json.loads(json_out)
+
+            # No raw credentials in API findings, text report, or JSON report
+            for secret in (fake_aws, fake_pass, "admin:db_secret_pw"):
+                self.assertNotIn(secret, text_out)
+                self.assertNotIn(secret, json_out)
+                for f in findings:
+                    self.assertNotIn(secret, f.source_line)
+                    self.assertNotIn(secret, f.message)
+                    self.assertNotIn(secret, f.fix_hint)
+
+            # Useful locations and rule IDs preserved
+            self.assertIn("[REDACTED]", text_out)
+            self.assertIn("app.py", text_out)
+            self.assertIn(".env", text_out)
+            self.assertIn("DATABASE_URL=[REDACTED]", text_out)
+            self.assertIn("cfg.ts", text_out)
+            self.assertGreaterEqual(parsed["summary"]["total"], 4)
+
+    def test_redaction_preserves_non_secret_snippets(self) -> None:
+        safe = Finding(
+            detector=self.meta,
+            location=Location(file=Path("safe.py"), line=2, col=0),
+            message="Possible SQL injection in execute()",
+            fix_hint="Use parameterized queries",
+            severity=Severity.HIGH,
+            confidence="high",
+            source_line='api_key = os.environ.get("API_KEY")',
+        )
+        text_out = format_text_report([safe], use_color=False)
+        self.assertIn('api_key = os.environ.get("API_KEY")', text_out)
+        self.assertNotIn("[REDACTED]", text_out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,7 @@ from collections.abc import Sequence
 
 from vigilo._version import __version__
 from vigilo.models import Finding, Severity
+from vigilo.redaction import redact_text
 
 # ANSI Color Codes
 RESET = "\033[0m"
@@ -83,16 +84,18 @@ def format_text_report(findings: Sequence[Finding], use_color: bool = True) -> s
         lines.append(header)
 
         # Message
-        sanitized_msg = sanitize_terminal_text(finding.message)
+        sanitized_msg = sanitize_terminal_text(redact_text(finding.message))
         lines.append(f"  {dim}│{reset} {sanitized_msg}")
 
         # Code snippet if present
         if finding.source_line:
-            clean_source = sanitize_terminal_text(truncate_snippet(finding.source_line))
+            clean_source = sanitize_terminal_text(
+                truncate_snippet(redact_text(finding.source_line))
+            )
             lines.append(f"  {dim}│{reset}   {clean_source}")
 
         # Fix guidance
-        sanitized_hint = sanitize_terminal_text(finding.fix_hint)
+        sanitized_hint = sanitize_terminal_text(redact_text(finding.fix_hint))
         lines.append(f"  {dim}│{reset} {bold}Fix:{reset} {sanitized_hint}")
         lines.append("")
 
@@ -127,8 +130,8 @@ def format_json_report(findings: Sequence[Finding]) -> str:
                 "language": f.language,
                 "severity": f.severity.value,
                 "confidence": f.confidence,
-                "message": f.message,
-                "fix_hint": f.fix_hint,
+                "message": redact_text(f.message),
+                "fix_hint": redact_text(f.fix_hint),
                 "location": {
                     "file": str(f.location.file),
                     "line": f.location.line,
@@ -136,7 +139,7 @@ def format_json_report(findings: Sequence[Finding]) -> str:
                     "end_line": f.location.end_line,
                     "end_col": f.location.end_col,
                 },
-                "source_line": truncate_snippet(sanitize_terminal_text(f.source_line)),
+                "source_line": truncate_snippet(sanitize_terminal_text(redact_text(f.source_line))),
             }
             for f in findings
         ],

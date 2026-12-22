@@ -20,6 +20,7 @@ from vigilo.detectors.syntax_error import SyntaxErrorDetector
 from vigilo.discovery import discover_files, get_file_language
 from vigilo.models import Finding, Severity
 from vigilo.parsers.js_parser import find_first_syntax_error, parse_js_ts
+from vigilo.redaction import redact_finding
 
 
 @dataclass
@@ -214,8 +215,10 @@ class Scanner:
             findings = self.scan_file(file_path)
             all_findings.extend(findings)
 
-        # Filter by minimum severity threshold
-        filtered_findings = [f for f in all_findings if f.severity >= self.config.min_severity]
+        # Filter by minimum severity threshold and redact sensitive evidence
+        filtered_findings = [
+            redact_finding(f) for f in all_findings if f.severity >= self.config.min_severity
+        ]
 
         # Sort findings: Highest severity first, then by file, line, and column
         filtered_findings.sort(
