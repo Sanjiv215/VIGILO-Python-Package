@@ -269,8 +269,9 @@ class FlowAnalyzer:
                 if target_node is not None and cls._contains_node(stmt.value, target_node):
                     return curr, dict(curr), False
                 if isinstance(stmt.target, ast.Name):
-                    # Conservatively preserve existing value handling (refined in AugAssign fix)
-                    curr[stmt.target.id] = cls._expr_is_const_with_state(stmt.value, curr)
+                    curr[stmt.target.id] = curr.get(
+                        stmt.target.id, False
+                    ) and cls._expr_is_const_with_state(stmt.value, curr)
             elif isinstance(stmt, ast.If):
                 if target_node is not None and cls._contains_node(stmt.test, target_node):
                     return curr, dict(curr), False
@@ -419,7 +420,10 @@ class FlowAnalyzer:
                             cur = stmt.value
                 elif isinstance(stmt, ast.AugAssign):
                     if isinstance(stmt.target, ast.Name) and stmt.target.id == name:
-                        cur = stmt.value
+                        if isinstance(cur, ast.expr):
+                            cur = ast.BinOp(left=cur, op=stmt.op, right=stmt.value)
+                        else:
+                            cur = missing
                 elif isinstance(stmt, ast.If):
                     b_val, b_stop = _walk(stmt.body, cur)
                     if b_stop:

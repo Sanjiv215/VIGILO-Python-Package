@@ -145,6 +145,48 @@ def f(cond, user_input):
         eval_call = func.body[-1].value  # type: ignore[attr-defined]
         self.assertFalse(FlowAnalyzer.is_dynamic(eval_call.args[0], func))
 
+    def test_augassign_preserves_prior_dynamic_taint(self) -> None:
+        dyn_code = """
+def f(user_input):
+    cmd = user_input
+    cmd += " --flag"
+    eval(cmd)
+"""
+        tree = ast.parse(dyn_code)
+        func = tree.body[0]
+        assert isinstance(func, ast.FunctionDef)
+        eval_call = func.body[-1].value  # type: ignore[attr-defined]
+        self.assertTrue(FlowAnalyzer.is_dynamic(eval_call.args[0], func))
+
+        # trace_assignment_in_body preserves prior expression in BinOp
+        traced = FlowAnalyzer.trace_assignment_in_body("cmd", func.body, eval_call.lineno)
+        self.assertIsInstance(traced, ast.BinOp)
+
+        # Unbound augassign must also stay dynamic
+        unbound_code = """
+def f():
+    cmd += " --flag"
+    eval(cmd)
+"""
+        utree = ast.parse(unbound_code)
+        ufunc = utree.body[0]
+        assert isinstance(ufunc, ast.FunctionDef)
+        ueval = ufunc.body[-1].value  # type: ignore[attr-defined]
+        self.assertTrue(FlowAnalyzer.is_dynamic(ueval.args[0], ufunc))
+
+    def test_augassign_all_constant_stays_constant(self) -> None:
+        code = """
+def f():
+    cmd = "1 + "
+    cmd += "2"
+    eval(cmd)
+"""
+        tree = ast.parse(code)
+        func = tree.body[0]
+        assert isinstance(func, ast.FunctionDef)
+        eval_call = func.body[-1].value  # type: ignore[attr-defined]
+        self.assertFalse(FlowAnalyzer.is_dynamic(eval_call.args[0], func))
+
 
 if __name__ == "__main__":
     unittest.main()
