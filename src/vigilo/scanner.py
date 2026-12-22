@@ -238,13 +238,8 @@ class Scanner:
         if lang in ("javascript", "typescript"):
             return self.scan_js_file(file_path)
         if lang == "config":
-            # Only scan config files if security detectors / secrets are active
-            has_secrets_detector = any(
-                getattr(d.meta, "id", "") == "VIGILO-006" for d in self.py_detectors
-            )
-            if has_secrets_detector or (
-                self.config.categories is None or "security" in self.config.categories
-            ):
+            # Only scan config files when the secrets detector (VIGILO-006) is active
+            if any(getattr(d.meta, "id", "") == "VIGILO-006" for d in self.py_detectors):
                 return self._scan_config_file(file_path)
         return []
 

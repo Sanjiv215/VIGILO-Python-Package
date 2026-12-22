@@ -243,6 +243,29 @@ class TestScanner(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             scan(missing)
 
+    def test_explicit_detectors_and_categories_gate_config_scanning(self) -> None:
+        from vigilo.detectors.hardcoded_secrets import HardcodedSecretsDetector
+        from vigilo.detectors.sql_injection import SQLInjectionDetector
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / ".env").write_text("API_SECRET=super_secret_token_999\n")
+
+            # Explicit detector without HardcodedSecretsDetector must NOT scan config files
+            sql_only = Scanner(ScanConfig(paths=[tmp], detectors=[SQLInjectionDetector])).scan()
+            self.assertEqual(sql_only, [])
+
+            # Correctness category must NOT scan config files
+            corr_only = Scanner(ScanConfig(paths=[tmp], categories=["correctness"])).scan()
+            self.assertEqual(corr_only, [])
+
+            # Explicit HardcodedSecretsDetector DOES scan config files
+            sec_explicit = Scanner(
+                ScanConfig(paths=[tmp], detectors=[HardcodedSecretsDetector])
+            ).scan()
+            self.assertEqual(len(sec_explicit), 1)
+            self.assertEqual(sec_explicit[0].detector.id, "VIGILO-006")
+
 
 if __name__ == "__main__":
     unittest.main()
