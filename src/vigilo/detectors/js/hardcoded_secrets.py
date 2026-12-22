@@ -13,6 +13,9 @@ from vigilo.models import DetectorMeta, Finding, Severity
 from vigilo.parsers.js_parser import get_node_text, walk_tree
 from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_value_in_line
 
+_MAX_CONCAT_DEPTH = 16
+_MAX_CONCAT_LENGTH = 4096
+
 
 class JSHardcodedSecretsDetector(BaseJSDetector):
     """Detects hardcoded API keys, authentication tokens, private keys, and database passwords."""
@@ -56,6 +59,41 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
             return s[1:-1]
         return s
 
+    def _extract_const_str(
+        self,
+        node: tree_sitter.Node,
+        source_bytes: bytes,
+        depth: int = 0,
+    ) -> str | None:
+        if depth > _MAX_CONCAT_DEPTH:
+            return None
+        if node.type == "string":
+            val = self._strip_quotes(get_node_text(node, source_bytes))
+            return val if len(val) <= _MAX_CONCAT_LENGTH else None
+        if node.type == "template_string":
+            if any(c.type in ("template_substitution", "substitution") for c in node.children):
+                return None
+            val = self._strip_quotes(get_node_text(node, source_bytes))
+            return val if len(val) <= _MAX_CONCAT_LENGTH else None
+        if node.type == "parenthesized_expression" and node.named_children:
+            return self._extract_const_str(node.named_children[0], source_bytes, depth + 1)
+        if node.type == "binary_expression":
+            op = node.child_by_field_name("operator")
+            if op is not None and get_node_text(op, source_bytes) != "+":
+                return None
+            left = node.child_by_field_name("left")
+            right = node.child_by_field_name("right")
+            if left is None or right is None:
+                return None
+            lv = self._extract_const_str(left, source_bytes, depth + 1)
+            if lv is None:
+                return None
+            rv = self._extract_const_str(right, source_bytes, depth + 1)
+            if rv is None or len(lv) + len(rv) > _MAX_CONCAT_LENGTH:
+                return None
+            return lv + rv
+        return None
+
     def run(
         self,
         tree: tree_sitter.Tree,
@@ -67,10 +105,17 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
         all_nodes = walk_tree(tree.root_node)
 
         for node in all_nodes:
-            # Check string literals and template literals for specific regex patterns
-            if node.type in ("string", "template_string"):
-                raw_text = get_node_text(node, source_bytes)
-                val = self._strip_quotes(raw_text)
+            # Check string literals, template literals, and outermost constant concats
+            if node.type in ("string", "template_string", "binary_expression"):
+                if (
+                    node.type == "binary_expression"
+                    and node.parent is not None
+                    and node.parent.type == "binary_expression"
+                ):
+                    continue
+                val = self._extract_const_str(node, source_bytes)
+                if val is None:
+                    continue
 
                 for name, pattern in self.PATTERNS:
                     if pattern.search(val):
@@ -85,10 +130,17 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                             ),
                             confidence="high",
                         )
+                        span = (
+                            (node.start_point.column, node.end_point.column)
+                            if node.start_point.row == node.end_point.row
+                            else None
+                        )
                         findings.append(
                             replace(
                                 finding,
-                                source_line=redact_value_in_line(finding.source_line, val),
+                                source_line=redact_value_in_line(
+                                    finding.source_line, val, span=span
+                                ),
                             )
                         )
                         break
@@ -124,8 +176,8 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                     else:
                         key_name = get_node_text(key_node, source_bytes).strip("'\"`")
                     if self.SENSITIVE_NAMES.match(key_name):
-                        if val_node.type in ("string", "template_string"):
-                            raw_val = self._strip_quotes(get_node_text(val_node, source_bytes))
+                        raw_val = self._extract_const_str(val_node, source_bytes)
+                        if raw_val is not None:
                             prefixes = ("http://", "https://", "/", "./", "../")
                             if (
                                 len(raw_val) >= 8
@@ -147,11 +199,16 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                                         ),
                                         confidence="high",
                                     )
+                                    span = (
+                                        (val_node.start_point.column, val_node.end_point.column)
+                                        if val_node.start_point.row == val_node.end_point.row
+                                        else None
+                                    )
                                     findings.append(
                                         replace(
                                             finding,
                                             source_line=redact_value_in_line(
-                                                finding.source_line, raw_val
+                                                finding.source_line, raw_val, span=span
                                             ),
                                         )
                                     )

@@ -28,6 +28,10 @@ PLACEHOLDER_REGEX = re.compile(
 )
 
 
+_MAX_CONCAT_DEPTH = 16
+_MAX_CONCAT_LENGTH = 4096
+
+
 class HardcodedSecretsDetector(BaseDetector):
     """Detects hardcoded API keys, tokens, and credentials in Python source code."""
 
@@ -111,6 +115,38 @@ class HardcodedSecretsDetector(BaseDetector):
         return None
 
     @staticmethod
+    def _extract_const_str(node: ast.AST, depth: int = 0) -> str | None:
+        """Extract bounded compile-time constant string value without executing code."""
+        if depth > _MAX_CONCAT_DEPTH:
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value if len(node.value) <= _MAX_CONCAT_LENGTH else None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            left = HardcodedSecretsDetector._extract_const_str(node.left, depth + 1)
+            if left is None:
+                return None
+            right = HardcodedSecretsDetector._extract_const_str(node.right, depth + 1)
+            if right is None or len(left) + len(right) > _MAX_CONCAT_LENGTH:
+                return None
+            return left + right
+        if isinstance(node, ast.JoinedStr):
+            parts: list[str] = []
+            total = 0
+            for elt in node.values:
+                if isinstance(elt, ast.Constant) and isinstance(elt.value, str):
+                    part: str | None = elt.value
+                elif isinstance(elt, ast.FormattedValue):
+                    part = HardcodedSecretsDetector._extract_const_str(elt.value, depth + 1)
+                else:
+                    return None
+                if part is None or total + len(part) > _MAX_CONCAT_LENGTH:
+                    return None
+                parts.append(part)
+                total += len(part)
+            return "".join(parts)
+        return None
+
+    @staticmethod
     def _target_name(target: ast.AST) -> str | None:
         if isinstance(target, ast.Name):
             return target.id
@@ -121,12 +157,13 @@ class HardcodedSecretsDetector(BaseDetector):
     def run(self, tree: ast.Module, file_path: Path, source: str) -> list[Finding]:
         findings: list[Finding] = []
         reported_lines: set[int] = set()
+        parent_map = self.build_parent_map(tree)
 
         for node in ast.walk(tree):
-            # Check variable / attribute assignments: foo = "secret", self.api_key = "secret"
+            # Check variable / attribute assignments: foo = "secret", self.api_key = "a" + "b"
             if isinstance(node, ast.Assign):
-                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                    val = node.value.value
+                val = self._extract_const_str(node.value)
+                if val is not None:
                     var_names = [
                         name for t in node.targets if (name := self._target_name(t)) is not None
                     ]
@@ -138,10 +175,10 @@ class HardcodedSecretsDetector(BaseDetector):
                         reported_lines.add(finding.location.line)
                         findings.append(finding)
 
-            # Check annotated assignments: foo: str = "secret", self.api_key: str = "secret"
+            # Check annotated assignments: foo: str = "secret", self.api_key: str = "a" + "b"
             elif isinstance(node, ast.AnnAssign) and node.value:
-                if isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
-                    val = node.value.value
+                val = self._extract_const_str(node.value)
+                if val is not None:
                     name_hint = self._target_name(node.target)
                     finding = self._check_string_val(
                         val, node.value, file_path, source, name_hint=name_hint
@@ -153,12 +190,15 @@ class HardcodedSecretsDetector(BaseDetector):
             # Check dictionary key-value literals: {"api_key": "secret"}
             elif isinstance(node, ast.Dict):
                 for k, v in zip(node.keys, node.values, strict=False):
-                    if isinstance(v, ast.Constant) and isinstance(v.value, str):
+                    if v is None:
+                        continue
+                    val = self._extract_const_str(v)
+                    if val is not None:
                         name_hint = None
                         if isinstance(k, ast.Constant) and isinstance(k.value, str):
                             name_hint = k.value
                         finding = self._check_string_val(
-                            v.value, v, file_path, source, name_hint=name_hint
+                            val, v, file_path, source, name_hint=name_hint
                         )
                         if finding and finding.location.line not in reported_lines:
                             reported_lines.add(finding.location.line)
@@ -167,19 +207,17 @@ class HardcodedSecretsDetector(BaseDetector):
             # Check keyword arguments in function calls: connect(password="secret")
             elif isinstance(node, ast.Call):
                 for kw in node.keywords:
-                    if (
-                        kw.arg
-                        and isinstance(kw.value, ast.Constant)
-                        and isinstance(kw.value.value, str)
-                    ):
-                        finding = self._check_string_val(
-                            kw.value.value, kw.value, file_path, source, name_hint=kw.arg
-                        )
-                        if finding and finding.location.line not in reported_lines:
-                            reported_lines.add(finding.location.line)
-                            findings.append(finding)
+                    if kw.arg:
+                        val = self._extract_const_str(kw.value)
+                        if val is not None:
+                            finding = self._check_string_val(
+                                val, kw.value, file_path, source, name_hint=kw.arg
+                            )
+                            if finding and finding.location.line not in reported_lines:
+                                reported_lines.add(finding.location.line)
+                                findings.append(finding)
 
-            # Check general standalone string literals that match explicit secret patterns
+            # Check general standalone string literals / outermost constant concats
             elif isinstance(node, ast.Constant) and isinstance(node.value, str):
                 lineno = getattr(node, "lineno", 0)
                 if lineno not in reported_lines:
@@ -198,5 +236,29 @@ class HardcodedSecretsDetector(BaseDetector):
                             reported_lines.add(lineno)
                             findings.append(finding)
                             break
+
+            elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+                parent = parent_map.get(node)
+                if isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.Add):
+                    continue
+                lineno = getattr(node, "lineno", 0)
+                if lineno not in reported_lines:
+                    concat_val = self._extract_const_str(node)
+                    if concat_val is not None:
+                        for pattern_name, regex in COMMON_SECRET_PATTERNS:
+                            if regex.search(concat_val):
+                                finding = self._redacted_finding(
+                                    node=node,
+                                    file_path=file_path,
+                                    source=source,
+                                    val=concat_val,
+                                    message=f"Hardcoded {pattern_name} detected in source code.",
+                                    fix_hint=(
+                                        "Store secrets in environment variables or vault managers."
+                                    ),
+                                )
+                                reported_lines.add(lineno)
+                                findings.append(finding)
+                                break
 
         return findings

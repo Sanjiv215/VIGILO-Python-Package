@@ -70,6 +70,26 @@ settings.SECRET_TOKEN = "token_attr_value_abcdef12"
             self.assertNotIn("SuperSecretAttrPass!9", f.source_line)
             self.assertNotIn("token_attr_value_abcdef12", f.source_line)
 
+    def test_bounded_constant_string_concatenation(self) -> None:
+        code = """
+aws_id = "AKIA" + "IOSFODNN7EXAMPLE"
+api_secret = "sup" + "er_sec" + "ret_12345"
+send("AKIA" + "IOSFODNN7EXAMPLE")
+dynamic_key = "prefix_" + get_env_value()
+"""
+        findings = self._scan(code)
+        self.assertEqual(len(findings), 3)
+        self.assertTrue(all(f.detector.id == "VIGILO-006" for f in findings))
+        # Redacted in output
+        for f in findings:
+            self.assertNotIn("IOSFODNN7EXAMPLE", f.source_line)
+            self.assertNotIn("er_sec", f.source_line)
+
+        # Deep concat beyond bound must safely return None without crashing
+        deep_expr = " + ".join(['"a"'] * 40)
+        deep_code = f"api_key = {deep_expr}\n"
+        self.assertEqual(len(self._scan(deep_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

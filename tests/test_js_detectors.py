@@ -147,8 +147,25 @@ class Client {
         findings = _run_js_detector(JSHardcodedSecretsDetector, test_file)
         assert len(findings) == 2
         assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
+        assert all("IOSFODNN7EXAMPLE" not in f.source_line for f in findings)
+        assert all("er_sec" not in f.source_line for f in findings)
         assert all("attr_secret_value_998877" not in f.source_line for f in findings)
         assert all("attr_password_value_6655" not in f.source_line for f in findings)
+
+    def test_constant_string_concat_secrets(self, tmp_path: Path) -> None:
+        test_file = tmp_path / "concat.js"
+        test_file.write_text(
+            """
+const awsKey = "AKIA" + "IOSFODNN7EXAMPLE";
+const apiSecret = "sup" + "er_sec" + "ret_12345";
+const dynKey = "AKIA" + getEnv();
+"""
+        )
+        findings = _run_js_detector(JSHardcodedSecretsDetector, test_file)
+        assert len(findings) == 2
+        assert all(f.detector.id == "VIGILO-JS-005" for f in findings)
+        assert all("IOSFODNN7EXAMPLE" not in f.source_line for f in findings)
+        assert all("er_sec" not in f.source_line for f in findings)
 
 
 class TestJSScannerIntegration:
