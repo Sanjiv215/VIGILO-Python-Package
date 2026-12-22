@@ -102,6 +102,34 @@ def g(yaml, raw):
 """
         self.assertEqual(len(self._scan(shadowed_code)), 0)
 
+    def test_pyyaml_unsafe_api_variants(self) -> None:
+        vuln_code = """
+import yaml
+from yaml import unsafe_load, unsafe_load_all, load_all
+
+def f(raw):
+    yaml.unsafe_load(raw)
+    yaml.unsafe_load_all(raw)
+    unsafe_load(raw)
+    unsafe_load_all(raw)
+    yaml.load_all(raw)
+    load_all(raw, Loader=yaml.UnsafeLoader)
+    yaml.load(stream=raw, Loader=yaml.FullLoader)
+"""
+        self.assertEqual(len(self._scan(vuln_code)), 7)
+
+        safe_code = """
+import yaml
+
+def f(raw):
+    yaml.safe_load(raw)
+    yaml.safe_load_all(raw)
+    yaml.load(raw, Loader=yaml.SafeLoader)
+    yaml.load_all(raw, Loader=yaml.CSafeLoader)
+    yaml.load(raw, Loader=yaml.BaseLoader)
+"""
+        self.assertEqual(len(self._scan(safe_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

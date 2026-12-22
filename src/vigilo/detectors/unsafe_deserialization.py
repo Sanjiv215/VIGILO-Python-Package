@@ -13,8 +13,9 @@ SAFE_YAML_LOADERS = {
     "SafeLoader",
     "CSafeLoader",
     "BaseLoader",
-    "FullLoader",
 }
+YAML_UNSAFE_ALWAYS_METHODS = {"unsafe_load", "unsafe_load_all"}
+YAML_LOADER_METHODS = {"load", "load_all"}
 
 PICKLE_MODULES = {"pickle", "_pickle", "cPickle", "marshal"}
 PICKLE_METHODS = {"loads", "load"}
@@ -113,20 +114,41 @@ class UnsafeDeserializationDetector(BaseDetector):
                     )
                     continue
 
-            # Resolve yaml.load (including aliases & from-imports)
-            is_yaml_load = resolved == "yaml.load" or (
-                isinstance(node.func, ast.Attribute)
-                and isinstance(node.func.value, ast.Name)
-                and node.func.value.id == "yaml"
-                and node.func.attr == "load"
-                and not resolver.is_bound("yaml", bindings)
-            )
-            if is_yaml_load and not self._is_safe_yaml_loader(node, resolver, bindings):
-                if node.args and FlowAnalyzer.is_dynamic(node.args[0], scope):
-                    msg = "Insecure YAML deserialization: `yaml.load()` without SafeLoader."
+            # Resolve PyYAML unsafe deserialization API (including aliases & from-imports)
+            yaml_method: str | None = None
+            if resolved and resolved.startswith("yaml."):
+                cand = resolved.split(".", 1)[1]
+                if cand in YAML_UNSAFE_ALWAYS_METHODS or cand in YAML_LOADER_METHODS:
+                    yaml_method = cand
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                if (
+                    node.func.value.id == "yaml"
+                    and node.func.attr in (YAML_UNSAFE_ALWAYS_METHODS | YAML_LOADER_METHODS)
+                    and not resolver.is_bound("yaml", bindings)
+                ):
+                    yaml_method = node.func.attr
+
+            if yaml_method is not None:
+                data_arg: ast.expr | None = node.args[0] if node.args else None
+                if data_arg is None:
+                    for kw in node.keywords:
+                        if kw.arg == "stream":
+                            data_arg = kw.value
+                            break
+                is_unsafe = yaml_method in YAML_UNSAFE_ALWAYS_METHODS or (
+                    not self._is_safe_yaml_loader(node, resolver, bindings)
+                )
+                if is_unsafe and data_arg is not None and FlowAnalyzer.is_dynamic(data_arg, scope):
+                    if yaml_method in YAML_UNSAFE_ALWAYS_METHODS:
+                        msg = f"Insecure YAML deserialization: `yaml.{yaml_method}()` used."
+                    else:
+                        msg = (
+                            f"Insecure YAML deserialization: `yaml.{yaml_method}()` "
+                            "without SafeLoader."
+                        )
                     hint = (
-                        "Use `yaml.safe_load(data)` or pass `Loader=yaml.SafeLoader` "
-                        "to prevent arbitrary code execution during parsing."
+                        "Use `yaml.safe_load(data)` / `yaml.safe_load_all(data)` or pass "
+                        "`Loader=yaml.SafeLoader` to prevent arbitrary code execution."
                     )
                     findings.append(
                         self.create_finding(
