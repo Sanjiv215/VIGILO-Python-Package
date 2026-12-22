@@ -348,6 +348,14 @@ def safe_task():
             self.assertEqual(by_line[4].confidence, "low")
             self.assertIn("wildcard import", by_line[4].message)
 
+    def test_string_literal_does_not_mark_import_used(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "mod.py").write_text('import json\nimport os\n__all__ = ["os"]\nprint("json")\n')
+            c03 = [f for f in scan(tmp / "mod.py") if f.detector.id == "VIGILO-C03"]
+            self.assertEqual(len(c03), 1)
+            self.assertIn("json", c03[0].message)
+
 
 if __name__ == "__main__":
     unittest.main()

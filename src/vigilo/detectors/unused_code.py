@@ -44,14 +44,11 @@ class UnusedCodeDetector(BaseDetector):
                             as_name = alias.asname or alias.name
                             imports[as_name] = (node, alias.name)
 
-        # 2. Check which names are loaded in the AST
+        # 2. Check which names are loaded in the AST (do not treat arbitrary strings as uses)
         referenced_names: set[str] = set()
         for node in ast.walk(tree):
             if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
                 referenced_names.add(node.id)
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                if node.value.isidentifier():
-                    referenced_names.add(node.value)
 
         # Check __all__ definitions in module
         all_exported: set[str] = set()
