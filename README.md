@@ -62,7 +62,7 @@ shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 
 Look for `OK` beside the binary you downloaded. If verification fails, do not run that copy; download it again from the same release and recheck it.
 
-> **Note on Antivirus Alerts:** Standalone executables are bundled with PyInstaller. Some heuristic antivirus engines or Windows SmartScreen may occasionally flag newly published PyInstaller binaries as unfamiliar. This is a known false positive with packed binaries. You can verify the integrity using the SHA256 checksum or install via `pip install vigilo` to run from source.
+> **Note on Antivirus Alerts:** Standalone executables are bundled with PyInstaller. Some heuristic antivirus engines or Windows SmartScreen may occasionally flag newly published PyInstaller binaries as unfamiliar. Packing can cause false positives, but an alert can also indicate a real problem. Do not disable antivirus protection or bypass an unexpected warning. A matching SHA256 checksum checks that the binary matches the downloaded release checksum; it does not establish that the binary is safe. If in doubt, stop and report the warning privately using the [security policy](SECURITY.md), or install from the trusted PyPI package after reviewing its provenance.
 
 ---
 
