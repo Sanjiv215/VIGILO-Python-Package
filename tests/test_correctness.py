@@ -259,6 +259,27 @@ def safe_task():
         res = scan(fixture_dir / "security_path_traversal.py")
         self.assertTrue(any(f.detector.id == "VIGILO-005" for f in res))
 
+    def test_module_binding_order_and_self_referential_assign(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "order.py").write_text("print(late_var)\nlate_var = 1\n")
+            (tmp / "self_ref.py").write_text("x = x + 1\n")
+            (tmp / "aug_unbound.py").write_text("total += 1\n")
+            (tmp / "valid_forward_fn.py").write_text(
+                "def a(n):\n    return b(n) if n else 0\n\ndef b(n):\n    return a(n - 1)\n"
+            )
+
+            order_ids = [f.message for f in scan(tmp / "order.py")]
+            self.assertTrue(any("late_var" in m for m in order_ids))
+
+            self_ids = [f.message for f in scan(tmp / "self_ref.py")]
+            self.assertTrue(any("`x`" in m for m in self_ids))
+
+            aug_ids = [f.message for f in scan(tmp / "aug_unbound.py")]
+            self.assertTrue(any("total" in m for m in aug_ids))
+
+            self.assertEqual(scan(tmp / "valid_forward_fn.py"), [])
+
 
 if __name__ == "__main__":
     unittest.main()

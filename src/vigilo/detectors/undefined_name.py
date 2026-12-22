@@ -34,47 +34,57 @@ BUILTIN_NAMES = set(dir(builtins)) | {
 }
 
 
-def _collect_top_level_definitions(statements: list[ast.stmt], target_scope: set[str]) -> bool:
+def _collect_top_level_definitions(
+    statements: list[ast.stmt],
+    target_scope: set[str],
+    include_vars: bool = True,
+) -> bool:
     has_star = False
     for stmt in statements:
         if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             target_scope.add(stmt.name)
-        elif isinstance(stmt, ast.Import):
+        elif include_vars and isinstance(stmt, ast.Import):
             for alias in stmt.names:
                 target_scope.add(alias.asname or alias.name.split(".")[0])
-        elif isinstance(stmt, ast.ImportFrom):
+        elif include_vars and isinstance(stmt, ast.ImportFrom):
             if stmt.module != "__future__":
                 for alias in stmt.names:
                     if alias.name == "*":
                         has_star = True
                     else:
                         target_scope.add(alias.asname or alias.name)
-        elif isinstance(stmt, ast.Assign):
+        elif include_vars and isinstance(stmt, ast.Assign):
             for target in stmt.targets:
                 for name in _extract_target_names(target):
                     target_scope.add(name)
-        elif isinstance(stmt, ast.AnnAssign):
+        elif include_vars and isinstance(stmt, ast.AnnAssign):
             for name in _extract_target_names(stmt.target):
                 target_scope.add(name)
         elif isinstance(stmt, (ast.If, ast.With, ast.AsyncWith)):
-            sub_has_star = _collect_top_level_definitions(stmt.body, target_scope)
+            sub_has_star = _collect_top_level_definitions(
+                stmt.body, target_scope, include_vars=include_vars
+            )
             if hasattr(stmt, "orelse") and stmt.orelse:
                 sub_has_star = sub_has_star or _collect_top_level_definitions(
-                    stmt.orelse, target_scope
+                    stmt.orelse, target_scope, include_vars=include_vars
                 )
             has_star = has_star or sub_has_star
         elif isinstance(stmt, ast.Try):
-            sub_has_star = _collect_top_level_definitions(stmt.body, target_scope)
+            sub_has_star = _collect_top_level_definitions(
+                stmt.body, target_scope, include_vars=include_vars
+            )
             for handler in stmt.handlers:
-                handler_star = _collect_top_level_definitions(handler.body, target_scope)
+                handler_star = _collect_top_level_definitions(
+                    handler.body, target_scope, include_vars=include_vars
+                )
                 sub_has_star = sub_has_star or handler_star
             if stmt.orelse:
                 sub_has_star = sub_has_star or _collect_top_level_definitions(
-                    stmt.orelse, target_scope
+                    stmt.orelse, target_scope, include_vars=include_vars
                 )
             if stmt.finalbody:
                 sub_has_star = sub_has_star or _collect_top_level_definitions(
-                    stmt.finalbody, target_scope
+                    stmt.finalbody, target_scope, include_vars=include_vars
                 )
             has_star = has_star or sub_has_star
     return has_star
@@ -85,12 +95,17 @@ class ScopeVisitor(ast.NodeVisitor):
 
     def __init__(self, tree: ast.Module | None = None) -> None:
         self.scopes: list[set[str]] = [set(BUILTIN_NAMES)]
+        self.deferred_module_names: set[str] = set()
         self.undefined_nodes: list[tuple[ast.Name, str]] = []
         self.has_star_import = False
+        self._in_function = 0
 
-        # Pre-populate module scope with all top-level functions, classes, imports, and variables
+        # Pre-collect only top-level functions/classes for forward refs inside functions;
+        # module-level statements are validated in execution order.
         if tree is not None:
-            self.has_star_import = _collect_top_level_definitions(tree.body, self.scopes[0])
+            self.has_star_import = _collect_top_level_definitions(
+                tree.body, self.deferred_module_names, include_vars=False
+            )
 
     def push_scope(self) -> None:
         self.scopes.append(set())
@@ -107,6 +122,8 @@ class ScopeVisitor(ast.NodeVisitor):
         for scope in reversed(self.scopes):
             if name in scope:
                 return True
+        if self._in_function > 0 and name in self.deferred_module_names:
+            return True
         return False
 
     def visit_Import(self, node: ast.Import) -> None:
@@ -127,6 +144,7 @@ class ScopeVisitor(ast.NodeVisitor):
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         self.add_name(node.name)
         self.push_scope()
+        self._in_function += 1
         # Add function arguments to local scope
         for arg in node.args.posonlyargs + node.args.args + node.args.kwonlyargs:
             self.add_name(arg.arg)
@@ -135,6 +153,7 @@ class ScopeVisitor(ast.NodeVisitor):
         if node.args.kwarg:
             self.add_name(node.args.kwarg.arg)
         self.generic_visit(node)
+        self._in_function -= 1
         self.pop_scope()
 
     def visit_AsyncFunctionDef(self, node: ast.AsyncFunctionDef) -> None:
@@ -183,6 +202,27 @@ class ScopeVisitor(ast.NodeVisitor):
         if node.rest:
             self.add_name(node.rest)
         self.generic_visit(node)
+
+    def visit_Assign(self, node: ast.Assign) -> None:
+        # Evaluate RHS before binding targets so `x = x + 1` catches unbound `x`
+        self.visit(node.value)
+        for target in node.targets:
+            self.visit(target)
+
+    def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
+        self.visit(node.annotation)
+        if node.value is not None:
+            self.visit(node.value)
+        self.visit(node.target)
+
+    def visit_AugAssign(self, node: ast.AugAssign) -> None:
+        if isinstance(node.target, ast.Name) and not self.is_defined(node.target.id):
+            self.undefined_nodes.append((node.target, node.target.id))
+        else:
+            self.visit(node.target)
+        self.visit(node.value)
+        if isinstance(node.target, ast.Name):
+            self.add_name(node.target.id)
 
     def visit_Name(self, node: ast.Name) -> None:
         if isinstance(node.ctx, ast.Store):
