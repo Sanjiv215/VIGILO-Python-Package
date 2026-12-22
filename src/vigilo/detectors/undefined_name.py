@@ -184,9 +184,15 @@ class ScopeVisitor(ast.NodeVisitor):
         pass
 
     def visit_ExceptHandler(self, node: ast.ExceptHandler) -> None:
+        if node.type is not None:
+            self.visit(node.type)
         if node.name:
             self.add_name(node.name)
-        self.generic_visit(node)
+        for stmt in node.body:
+            self.visit(stmt)
+        if node.name:
+            # Python 3 deletes the exception alias at the end of the except block
+            self.scopes[-1].discard(node.name)
 
     def visit_MatchAs(self, node: ast.MatchAs) -> None:
         if node.name:

@@ -280,6 +280,23 @@ def safe_task():
 
             self.assertEqual(scan(tmp / "valid_forward_fn.py"), [])
 
+    def test_except_handler_alias_cleared_after_block(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "leak_alias.py").write_text(
+                "def f():\n"
+                "    try:\n"
+                "        pass\n"
+                "    except Exception as exc:\n"
+                "        print(exc)\n"
+                "    return exc\n"
+            )
+            findings = scan(tmp / "leak_alias.py")
+            c02 = [f for f in findings if f.detector.id == "VIGILO-C02"]
+            self.assertEqual(len(c02), 1)
+            self.assertEqual(c02[0].location.line, 6)
+            self.assertIn("exc", c02[0].message)
+
 
 if __name__ == "__main__":
     unittest.main()
