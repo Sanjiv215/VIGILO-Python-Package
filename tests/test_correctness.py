@@ -356,6 +356,48 @@ def safe_task():
             self.assertEqual(len(c03), 1)
             self.assertIn("json", c03[0].message)
 
+    def test_unclosed_resource_closure_patterns(self) -> None:
+        code = """
+from contextlib import closing, ExitStack
+
+def safe_finally():
+    f = open("a.txt", "r")
+    try:
+        return f.read()
+    finally:
+        f.close()
+
+def safe_closing():
+    with closing(open("b.txt", "r")) as f:
+        return f.read()
+
+def safe_exit_stack():
+    with ExitStack() as stack:
+        f = stack.enter_context(open("c.txt", "r"))
+        return f.read()
+
+def potential_leak():
+    f = open("d.txt", "r")
+    data = f.read()
+    f.close()
+    return data
+
+def definite_leak():
+    f = open("e.txt", "r")
+    return f.read()
+"""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "res.py").write_text(code)
+            c04 = sorted(
+                (f for f in scan(tmp / "res.py") if f.detector.id == "VIGILO-C04"),
+                key=lambda f: f.location.line,
+            )
+            self.assertEqual(len(c04), 2)
+            self.assertEqual(c04[0].confidence, "medium")
+            self.assertIn("Potential leak", c04[0].message)
+            self.assertEqual(c04[1].confidence, "high")
+
 
 if __name__ == "__main__":
     unittest.main()
