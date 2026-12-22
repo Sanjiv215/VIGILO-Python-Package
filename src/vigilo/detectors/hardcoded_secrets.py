@@ -10,6 +10,7 @@ from pathlib import Path
 from vigilo.detectors.base import BaseDetector
 from vigilo.models import DetectorMeta, Finding, Location, Severity
 from vigilo.redaction import COMMON_SECRET_PATTERNS as COMMON_SECRET_PATTERNS
+from vigilo.redaction import PLACEHOLDER_REGEX as PLACEHOLDER_REGEX
 from vigilo.redaction import redact_value_in_line
 
 SENSITIVE_VARIABLE_NAMES = re.compile(
@@ -18,15 +19,6 @@ SENSITIVE_VARIABLE_NAMES = re.compile(
     r".*_(?:key|secret|token|password|credential|apikey)$)",
     re.IGNORECASE,
 )
-
-PLACEHOLDER_REGEX = re.compile(
-    r"^(?:placeholder|your[-_]?.*|test[-_]?.*|demo[-_]?.*|mock[-_]?.*|fake[-_]?.*|"
-    r"sample[-_]?.*|dummy.*|changeme.*|replace[-_]?.*|example.*|none|undefined|null|"
-    r"x{3,}|\*{3,}|production|development|staging|localhost|standard|default|"
-    r"authorized|unauthorized|true|false|Bearer\s?)$",
-    re.IGNORECASE,
-)
-
 
 _MAX_CONCAT_DEPTH = 16
 _MAX_CONCAT_LENGTH = 4096

@@ -119,6 +119,29 @@ p4 = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
         cols = {(f.location.line, f.location.col) for f in findings}
         self.assertEqual(len(cols), 6)
 
+    def test_precise_placeholder_suppression(self) -> None:
+        # Credential-like values with placeholder-ish prefixes MUST still be flagged
+        vuln_code = """
+password = "test_9f8a7b6c5d4e3f2a1b0c"
+api_key = "demo_K8xP2qL9mN4wR7vT1zB5"
+auth_token = "example-live-88f9a1b2c3d4e5"
+client_secret = "fake_9a8b7c6d5e4f3a2b1c0d"
+db_password = "mock1234!RealAdminPass"
+access_token = "your9X7kL2mP4qR8tV1w"
+"""
+        self.assertEqual(len(self._scan(vuln_code)), 6)
+
+        # Genuine placeholders MUST remain suppressed
+        safe_code = """
+api_key = "placeholder"
+auth_token = "your-api-key-here"
+db_password = "test_password"
+client_secret = "demo_secret"
+access_token = "mock_token"
+secret = "changeme"
+"""
+        self.assertEqual(len(self._scan(safe_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

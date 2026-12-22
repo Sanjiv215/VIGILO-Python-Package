@@ -9,6 +9,19 @@ from vigilo.models import Finding
 
 REDACTED = "[REDACTED]"
 
+PLACEHOLDER_REGEX = re.compile(
+    r"^(?:placeholder|dummy|changeme|change[-_]me|replace[-_]me|example|test|demo|mock|"
+    r"fake|sample|none|undefined|null|x{3,}|\*{3,}|\.{3,}|production|development|"
+    r"staging|localhost|standard|default|authorized|unauthorized|true|false|Bearer\s?|"
+    r"<[a-zA-Z0-9_\-\s]{1,40}>|"
+    r"your[-_](?:[a-z]+[-_])*(?:key|token|secret|password|passwd|cred|credential|api[-_]?key|"
+    r"value|here)(?:[-_]here)?|"
+    r"replace[-_]with[-_][a-z_-]+|"
+    r"(?:test|demo|mock|fake|sample|dummy|example)[-_](?:key|token|secret|password|passwd|"
+    r"value|placeholder|api[-_]?key)(?:[-_]here)?)$",
+    re.IGNORECASE,
+)
+
 COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("AWS Access Key ID", re.compile(r"AKIA[0-9A-Z]{16}")),
     (

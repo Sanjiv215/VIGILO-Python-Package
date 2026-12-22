@@ -11,7 +11,7 @@ import tree_sitter
 from vigilo.detectors.js.base import BaseJSDetector
 from vigilo.models import DetectorMeta, Finding, Location, Severity
 from vigilo.parsers.js_parser import get_node_text, walk_tree
-from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_value_in_line
+from vigilo.redaction import COMMON_SECRET_PATTERNS, PLACEHOLDER_REGEX, redact_value_in_line
 
 _MAX_CONCAT_DEPTH = 16
 _MAX_CONCAT_LENGTH = 4096
@@ -40,14 +40,7 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
         re.IGNORECASE,
     )
 
-    # Common dummy / placeholder strings to ignore
-    PLACEHOLDERS = re.compile(
-        r"^(?:placeholder|your[-_]?.*|test[-_]?.*|demo[-_]?.*|mock[-_]?.*|fake[-_]?.*|"
-        r"sample[-_]?.*|dummy.*|changeme.*|replace[-_]?.*|example.*|none|undefined|null|"
-        r"x{3,}|\*{3,}|production|development|staging|localhost|standard|default|"
-        r"authorized|unauthorized|true|false|Bearer\s?)$",
-        re.IGNORECASE,
-    )
+    PLACEHOLDERS = PLACEHOLDER_REGEX
 
     def _strip_quotes(self, s: str) -> str:
         s = s.strip()
