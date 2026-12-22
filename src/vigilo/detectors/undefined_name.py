@@ -97,14 +97,14 @@ class ScopeVisitor(ast.NodeVisitor):
         self.scopes: list[set[str]] = [set(BUILTIN_NAMES)]
         self.scope_kinds: list[str] = ["module"]
         self.deferred_module_names: set[str] = set()
-        self.undefined_nodes: list[tuple[ast.Name, str]] = []
-        self.has_star_import = False
+        self.undefined_nodes: list[tuple[ast.Name, str, bool]] = []
+        self.star_import_active = False
         self._in_function = 0
 
         # Pre-collect only top-level functions/classes for forward refs inside functions;
-        # module-level statements are validated in execution order.
+        # module-level statements and wildcard imports are tracked in execution order.
         if tree is not None:
-            self.has_star_import = _collect_top_level_definitions(
+            _collect_top_level_definitions(
                 tree.body, self.deferred_module_names, include_vars=False
             )
 
@@ -120,8 +120,6 @@ class ScopeVisitor(ast.NodeVisitor):
         self.scopes[-1].add(name)
 
     def is_defined(self, name: str) -> bool:
-        if self.has_star_import:
-            return True
         if name in self.scopes[-1]:
             return True
         # Class bodies are not enclosing lexical scopes for nested functions/lambdas/classes
@@ -136,6 +134,9 @@ class ScopeVisitor(ast.NodeVisitor):
             return True
         return False
 
+    def _record_undefined(self, node: ast.Name) -> None:
+        self.undefined_nodes.append((node, node.id, self.star_import_active))
+
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
             name = alias.asname or alias.name.split(".")[0]
@@ -145,7 +146,8 @@ class ScopeVisitor(ast.NodeVisitor):
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
         for alias in node.names:
             if alias.name == "*":
-                self.has_star_import = True
+                if node.module != "__future__":
+                    self.star_import_active = True
             else:
                 name = alias.asname or alias.name
                 self.add_name(name)
@@ -264,7 +266,7 @@ class ScopeVisitor(ast.NodeVisitor):
 
     def visit_AugAssign(self, node: ast.AugAssign) -> None:
         if isinstance(node.target, ast.Name) and not self.is_defined(node.target.id):
-            self.undefined_nodes.append((node.target, node.target.id))
+            self._record_undefined(node.target)
         else:
             self.visit(node.target)
         self.visit(node.value)
@@ -276,7 +278,7 @@ class ScopeVisitor(ast.NodeVisitor):
             self.add_name(node.id)
         elif isinstance(node.ctx, ast.Load):
             if not self.is_defined(node.id):
-                self.undefined_nodes.append((node, node.id))
+                self._record_undefined(node)
         self.generic_visit(node)
 
     def _visit_comprehension(
@@ -343,20 +345,37 @@ class UndefinedNameDetector(BaseDetector):
         findings: list[Finding] = []
         seen_locations: set[tuple[int, int]] = set()
 
-        for node, name in visitor.undefined_nodes:
+        for node, name, uncertain in visitor.undefined_nodes:
             loc_key = (node.lineno, node.col_offset)
             if loc_key in seen_locations:
                 continue
             seen_locations.add(loc_key)
 
-            finding = self.create_finding(
-                node=node,
-                file_path=file_path,
-                source=source,
-                message=f"Undefined name `{name}` is referenced without being defined or imported.",
-                fix_hint=f"Define or import `{name}` before referencing it, or check for typos.",
-                confidence="high",
-            )
+            if uncertain:
+                msg = f"Name `{name}` may be undefined; wildcard import prevents static certainty."
+                hint = f"Replace wildcard import with explicit imports or define `{name}`."
+                finding = self.create_finding(
+                    node=node,
+                    file_path=file_path,
+                    source=source,
+                    message=msg,
+                    fix_hint=hint,
+                    severity=Severity.LOW,
+                    confidence="low",
+                )
+            else:
+                finding = self.create_finding(
+                    node=node,
+                    file_path=file_path,
+                    source=source,
+                    message=(
+                        f"Undefined name `{name}` is referenced without being defined or imported."
+                    ),
+                    fix_hint=(
+                        f"Define or import `{name}` before referencing it, or check for typos."
+                    ),
+                    confidence="high",
+                )
             findings.append(finding)
 
         return findings

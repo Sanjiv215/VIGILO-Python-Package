@@ -334,6 +334,20 @@ def safe_task():
             self.assertTrue(any("`x`" in m for m in names))
             self.assertTrue(any("`y`" in m for m in names))
 
+    def test_wildcard_import_models_uncertainty_explicitly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "star.py").write_text(
+                "print(before_star)\nfrom math import *\ndef f():\n    return after_star_typo\n"
+            )
+            c02 = [f for f in scan(tmp / "star.py") if f.detector.id == "VIGILO-C02"]
+            by_line = {f.location.line: f for f in c02}
+            self.assertIn(1, by_line)
+            self.assertEqual(by_line[1].confidence, "high")
+            self.assertIn(4, by_line)
+            self.assertEqual(by_line[4].confidence, "low")
+            self.assertIn("wildcard import", by_line[4].message)
+
 
 if __name__ == "__main__":
     unittest.main()
