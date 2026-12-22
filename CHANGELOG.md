@@ -7,6 +7,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.3.5] - 2026-12-22
+
+### Security
+- **Secret Evidence Redaction (`VIGILO-006`, `VIGILO-JS-005`, Cross-Rule):** Added shared redaction (`src/vigilo/redaction.py`) so matched credentials, private keys, database credentials, and inline secret literals are replaced with `[REDACTED]` in findings, text output, JSON output, and error messages before truncation or serialization.
+- **Incomplete Scan & Error Reporting:** Surfaced unreadable files, parse failures, and detector exceptions via `ScanError`, `Scanner.errors`, and `Scanner.incomplete` instead of silently returning clean results. Added additive `"complete"`, `"errors"`, and `"summary.errors"` fields to JSON output, suppressed clean messages on incomplete scans, and returned CLI exit code `2` on scan errors.
+- **Symlink & Scope Enforcement:** Applied `follow_symlinks=False` consistently to explicitly supplied file/directory targets and traversed entries, keeping traversal inside the authorized scan root.
+- **Hardcoded Secret Detection Hardening:**
+  - Recognized unqualified PKCS#8 (`-----BEGIN PRIVATE KEY-----`) and encrypted (`-----BEGIN ENCRYPTED PRIVATE KEY-----`) private-key headers across Python, config, and JS/TS.
+  - Detected sensitive attribute assignments (`self.api_key`, `this.apiKey`, `config.db_password`) in Python and JS/TS.
+  - Inspected bounded compile-time constant string concatenation (max depth 16, max length 4096) without executing scanned code.
+  - Parsed compact JSON with `json.loads()` and inspected all key/value pairs per line across YAML, TOML, and `.env` files.
+  - Preserved multiple distinct secret occurrences on a single line using stable `(rule, file, line, col, message)` deduplication.
+  - Tightened placeholder suppression so broad prefixes (`test_`, `demo_`, `mock_`, `fake_`, `sample_`, `your`, `example`) do not hide credential-like values.
+- **Expanded Command & Deserialization Detection:**
+  - Resolved import aliases and local shadowing per lexical scope across code-injection (`VIGILO-003`), command-injection (`VIGILO-002`), and deserialization (`VIGILO-004`) detectors.
+  - Inspected keyword-specified command arguments (`args=`, `command=`, `cmd=`).
+  - Covered unsafe PyYAML APIs (`unsafe_load`, `unsafe_load_all`, `load_all`, `stream=`) and removed `FullLoader` from `SAFE_YAML_LOADERS` (matching Bandit B506).
+
+### Fixed
+- **Flow Analysis (`vigilo.flow`):** Replaced flat branch ordering with conservative branch joining and preserved prior dynamic taint across augmented assignments (`+=`, etc.).
+- **API & Exclusion Handling:** Raised `FileNotFoundError` for missing scan paths in the Python API, normalized exclusions relative to the scan root (preventing ancestor directory false exclusions and supporting absolute patterns), and gated config scanning strictly on active `VIGILO-006`.
+- **Correctness Diagnostics (`VIGILO-C02`, `VIGILO-C03`, `VIGILO-C04`):**
+  - Enforced module binding order and caught self-referential/augmented unbound assignments.
+  - Cleared exception-handler alias bindings after the `except` block.
+  - Excluded class namespaces from nested method, lambda, and class lexical scopes.
+  - Evaluated decorators, default expressions, base classes, and annotations in their defining scope before binding parameters.
+  - Modeled wildcard-import uncertainty explicitly (`confidence="low"`, `Severity.LOW`) instead of disabling checks globally.
+  - Stopped treating arbitrary string literals as import references while retaining `__all__` exports.
+  - Recognized `try...finally: f.close()`, `contextlib.closing()`, and `ExitStack.enter_context()`, and distinguished potential (`confidence="medium"`) from definite (`confidence="high"`) resource leaks.
+
+### Changed
+- **Breaking (API / CLI safety):** `vigilo.scan()` / `Scanner.scan()` now raise `FileNotFoundError` for missing paths instead of returning `[]`. CLI exits `2` when scan errors make results incomplete. JSON output adds `"complete"`, `"errors"`, and `"summary.errors"`.
+
+---
+
 ## [0.3.4] - 2026-10-01
 
 ### Added
