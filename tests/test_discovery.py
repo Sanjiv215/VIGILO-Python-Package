@@ -77,6 +77,35 @@ class TestDiscovery(unittest.TestCase):
             self.assertEqual(discover_files(file_link, follow_symlinks=True), [file_link])
             self.assertIn(file_link, discover_files(root_path, follow_symlinks=True))
 
+    def test_root_relative_and_absolute_exclusions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            # Ancestor directory named 'build' must NOT exclude files inside the scan root
+            root = Path(tmpdir) / "build" / "myproj"
+            (root / "src" / "generated").mkdir(parents=True)
+            (root / "src" / "app.py").write_text("x = 1\n")
+            (root / "src" / "generated" / "gen.py").write_text("y = 2\n")
+            (root / "secret.py").write_text("z = 3\n")
+
+            # Default excludes must keep src/app.py even though ancestor contains 'build'
+            found = discover_files(root)
+            rel_found = [p.relative_to(root).as_posix() for p in found]
+            self.assertIn("src/app.py", rel_found)
+
+            # Relative pattern works with absolute scan root
+            found_rel = discover_files(root, exclude_patterns=["src/generated/*"])
+            rel_filtered = [p.relative_to(root).as_posix() for p in found_rel]
+            self.assertEqual(rel_filtered, ["secret.py", "src/app.py"])
+
+            # Absolute pattern excludes exact target
+            found_abs = discover_files(root, exclude_patterns=[str(root / "secret.py")])
+            abs_filtered = [p.relative_to(root).as_posix() for p in found_abs]
+            self.assertNotIn("secret.py", abs_filtered)
+            self.assertIn("src/app.py", abs_filtered)
+
+            # Explicit single file inside ancestor named 'build' is not excluded
+            single = discover_files(root / "src" / "app.py")
+            self.assertEqual(single, [root / "src" / "app.py"])
+
 
 if __name__ == "__main__":
     unittest.main()

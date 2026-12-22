@@ -79,25 +79,70 @@ def get_file_language(file_path: Path) -> str:
     return "unknown"
 
 
-def should_exclude(path: Path, exclude_patterns: Sequence[str]) -> bool:
+def _relative_to_root(path: Path, root: Path) -> Path:
+    try:
+        return path.relative_to(root)
+    except ValueError:
+        try:
+            return path.resolve().relative_to(root.resolve())
+        except (ValueError, OSError):
+            return path
+
+
+def should_exclude(
+    path: Path,
+    exclude_patterns: Sequence[str],
+    root: Path | None = None,
+) -> bool:
     """Check if a path matches any exclusion pattern.
 
-    Args:
-        path: Path to check.
-        exclude_patterns: List of glob patterns to match against path parts or string.
-
-    Returns:
-        True if the path should be excluded, False otherwise.
+    When ``root`` is provided, relative patterns are matched against the path
+    relative to ``root`` so ancestor directory names outside the scan root do
+    not accidentally trigger exclusions. Absolute patterns are matched against
+    the full/resolved path.
     """
-    path_str = str(path)
-    parts = path.parts
+    target_rel = _relative_to_root(path, root) if root is not None else path
+    rel_posix = target_rel.as_posix()
+    rel_parts = target_rel.parts
+    abs_posix = path.as_posix()
+    resolved_posix: str | None = None
 
-    for pattern in exclude_patterns:
-        # Check against any component in the path (e.g. "venv", ".git")
-        if any(fnmatch.fnmatch(part, pattern) for part in parts):
+    for raw_pattern in exclude_patterns:
+        pattern = raw_pattern.replace("\\", "/")
+        if pattern != "/":
+            pattern = pattern.rstrip("/")
+        if pattern.startswith("./"):
+            pattern = pattern[2:]
+        if not pattern:
+            continue
+
+        if Path(pattern).is_absolute():
+            if resolved_posix is None:
+                try:
+                    resolved_posix = path.resolve().as_posix()
+                except OSError:
+                    resolved_posix = abs_posix
+            candidates = (abs_posix, resolved_posix)
+            if any(
+                fnmatch.fnmatch(c, pattern) or c == pattern or c.startswith(pattern + "/")
+                for c in candidates
+            ):
+                return True
+            continue
+
+        # Check against any component inside the scan root
+        if any(fnmatch.fnmatch(part, pattern) for part in rel_parts):
             return True
-        # Check against relative/full path string
-        if fnmatch.fnmatch(path_str, pattern) or fnmatch.fnmatch(path.name, pattern):
+        # Check against relative path string, directory prefixes, and file name
+        if (
+            fnmatch.fnmatch(rel_posix, pattern)
+            or fnmatch.fnmatch(target_rel.name, pattern)
+            or rel_posix.startswith(pattern + "/")
+        ):
+            return True
+        if "/" in pattern and any(
+            fnmatch.fnmatch(parent.as_posix(), pattern) for parent in target_rel.parents
+        ):
             return True
     return False
 
@@ -135,7 +180,9 @@ def discover_files(
         return fp.suffix.lower() in allowed_exts
 
     if target_path.is_file():
-        if _file_matches(target_path) and not should_exclude(target_path, excludes):
+        if _file_matches(target_path) and not should_exclude(
+            target_path, excludes, root=target_path.parent
+        ):
             return [target_path]
         return []
 
@@ -164,7 +211,7 @@ def discover_files(
             pruned_dirs: list[str] = []
             for d in dirs:
                 dir_path = root_path / d
-                if should_exclude(dir_path, excludes):
+                if should_exclude(dir_path, excludes, root=target_path):
                     continue
                 try:
                     st = dir_path.stat()
@@ -181,7 +228,7 @@ def discover_files(
                 d
                 for d in dirs
                 if not (root_path / d).is_symlink()
-                and not should_exclude(root_path / d, excludes)
+                and not should_exclude(root_path / d, excludes, root=target_path)
                 and _is_within_root(root_path / d)
             ]
 
@@ -193,7 +240,7 @@ def discover_files(
                     file_path.is_symlink() or not _is_within_root(file_path)
                 ):
                     continue
-                if not should_exclude(file_path, excludes):
+                if not should_exclude(file_path, excludes, root=target_path):
                     try:
                         # Ensure it is a regular file (not a fifo/device)
                         if file_path.is_file():
