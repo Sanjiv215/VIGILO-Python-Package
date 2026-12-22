@@ -208,6 +208,32 @@ class TestScanner(unittest.TestCase):
             self.assertTrue(parsed["complete"])
             self.assertEqual(parsed["summary"]["errors"], 0)
 
+    def test_compact_json_and_multi_pair_config_secrets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            (tmp / "compact.json").write_text(
+                '{"host":"localhost","api_key":"compact_secret_123","nested":{"db_password":"nested_pw_456"}}'
+            )
+            (tmp / "flow.yaml").write_text(
+                '{env: "prod", api_secret: "yaml_flow_sec_111", auth_token: "yaml_flow_tok_222"}\n'
+            )
+            (tmp / "inline.toml").write_text(
+                'auth = { api_key = "toml_sec_11111", client_secret = "toml_sec_22222" }\n'
+            )
+            (tmp / "multi.env").write_text("API_TOKEN=base64secretvalue==\nHOST=localhost\n")
+            (tmp / "safe.json").write_text('{"host":"localhost","name":"my-service"}\n')
+
+            findings = Scanner(ScanConfig(paths=[tmp], include_correctness=False)).scan()
+            by_file: dict[str, int] = {}
+            for f in findings:
+                by_file[f.location.file.name] = by_file.get(f.location.file.name, 0) + 1
+
+            self.assertEqual(by_file.get("compact.json"), 2)
+            self.assertEqual(by_file.get("flow.yaml"), 2)
+            self.assertEqual(by_file.get("inline.toml"), 2)
+            self.assertEqual(by_file.get("multi.env"), 1)
+            self.assertNotIn("safe.json", by_file)
+
 
 if __name__ == "__main__":
     unittest.main()
