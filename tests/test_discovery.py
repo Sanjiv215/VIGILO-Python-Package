@@ -49,6 +49,34 @@ class TestDiscovery(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             discover_files(Path("/non/existent/path/for/vigilo/testing"))
 
+    def test_symlink_policy_explicit_and_traversed(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as outer, tempfile.TemporaryDirectory() as root:
+            outer_path = Path(outer)
+            root_path = Path(root)
+            secret_file = outer_path / "outside.py"
+            secret_file.write_text("eval(x)\n")
+
+            file_link = root_path / "link.py"
+            dir_link = root_path / "linked_dir"
+            try:
+                os.symlink(secret_file, file_link)
+                os.symlink(outer_path, dir_link, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                return
+
+            # Explicit symlink file/dir targets must be skipped when follow_symlinks=False
+            self.assertEqual(discover_files(file_link, follow_symlinks=False), [])
+            self.assertEqual(discover_files(dir_link, follow_symlinks=False), [])
+
+            # Traversed symlinks must be skipped when follow_symlinks=False
+            self.assertEqual(discover_files(root_path, follow_symlinks=False), [])
+
+            # Explicitly enabling follow_symlinks allows traversal
+            self.assertEqual(discover_files(file_link, follow_symlinks=True), [file_link])
+            self.assertIn(file_link, discover_files(root_path, follow_symlinks=True))
+
 
 if __name__ == "__main__":
     unittest.main()

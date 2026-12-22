@@ -123,6 +123,9 @@ def discover_files(
     excludes = tuple(exclude_patterns) if exclude_patterns is not None else DEFAULT_EXCLUDES
     allowed_exts = tuple(extensions) if extensions is not None else SUPPORTED_EXTENSIONS
 
+    if not follow_symlinks and target_path.is_symlink():
+        return []
+
     if not target_path.exists():
         raise FileNotFoundError(f"Target path does not exist: {target_path}")
 
@@ -138,6 +141,7 @@ def discover_files(
 
     discovered: list[Path] = []
     visited_dirs: set[tuple[int, int]] = set()
+    root_resolved = target_path.resolve()
 
     # Track root directory inode to avoid cyclic descent
     try:
@@ -145,6 +149,12 @@ def discover_files(
         visited_dirs.add((root_stat.st_dev, root_stat.st_ino))
     except OSError:
         pass
+
+    def _is_within_root(p: Path) -> bool:
+        try:
+            return p.resolve().is_relative_to(root_resolved)
+        except OSError:
+            return False
 
     for root, dirs, files in os.walk(target_path, followlinks=follow_symlinks):
         root_path = Path(root)
@@ -167,13 +177,21 @@ def discover_files(
                     continue
             dirs[:] = pruned_dirs
         else:
-            dirs[:] = [d for d in dirs if not should_exclude(root_path / d, excludes)]
+            dirs[:] = [
+                d
+                for d in dirs
+                if not (root_path / d).is_symlink()
+                and not should_exclude(root_path / d, excludes)
+                and _is_within_root(root_path / d)
+            ]
 
         for file_name in files:
             file_path = root_path / file_name
             if _file_matches(file_path):
-                # If follow_symlinks is False, do not follow file symlinks
-                if not follow_symlinks and file_path.is_symlink():
+                # If follow_symlinks is False, do not follow file symlinks or leave root
+                if not follow_symlinks and (
+                    file_path.is_symlink() or not _is_within_root(file_path)
+                ):
                     continue
                 if not should_exclude(file_path, excludes):
                     try:
