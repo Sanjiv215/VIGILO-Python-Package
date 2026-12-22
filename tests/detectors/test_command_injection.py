@@ -105,6 +105,31 @@ def g(os, cmd):
 """
         self.assertEqual(len(self._scan(shadowed_code)), 0)
 
+    def test_keyword_specified_commands(self) -> None:
+        vuln_code = """
+import os
+import subprocess
+
+def f(cmd):
+    subprocess.run(args=cmd, shell=True)
+    subprocess.Popen(args=f"cat {cmd}", shell=True)
+    subprocess.check_output(args=cmd, shell=True)
+    os.system(command=cmd)
+    os.popen(cmd=cmd)
+"""
+        self.assertEqual(len(self._scan(vuln_code)), 5)
+
+        safe_code = """
+import os
+import subprocess
+
+def f(arg):
+    subprocess.run(args=["echo", arg], shell=False)
+    subprocess.run(args="ls -la", shell=True)
+    os.system(command="clear")
+"""
+        self.assertEqual(len(self._scan(safe_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

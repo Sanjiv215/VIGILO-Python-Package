@@ -30,6 +30,14 @@ class CommandInjectionDetector(BaseDetector):
         severity=Severity.HIGH,
     )
 
+    def _get_command_arg(self, node: ast.Call, keyword_names: tuple[str, ...]) -> ast.expr | None:
+        if node.args:
+            return node.args[0]
+        for kw in node.keywords:
+            if kw.arg in keyword_names:
+                return kw.value
+        return None
+
     def _has_shell_true(self, node: ast.Call) -> bool:
         """Check if shell=True is present in keyword arguments."""
         for kw in node.keywords:
@@ -64,7 +72,9 @@ class CommandInjectionDetector(BaseDetector):
                     os_method = node.func.attr
 
             if os_method is not None:
-                if node.args and FlowAnalyzer.is_dynamic(node.args[0], scope):
+                kw_names = ("command",) if os_method == "system" else ("cmd",)
+                cmd_arg = self._get_command_arg(node, kw_names)
+                if cmd_arg is not None and FlowAnalyzer.is_dynamic(cmd_arg, scope):
                     msg = f"Possible OS command injection: dynamic command in `os.{os_method}()`."
                     hint = (
                         "Use `subprocess.run([...], shell=False)` with an argument list "
@@ -97,9 +107,13 @@ class CommandInjectionDetector(BaseDetector):
                 ):
                     sub_method = node.func.attr
 
-            if sub_method is not None and node.args:
-                cmd_arg = node.args[0]
-                if self._has_shell_true(node) and FlowAnalyzer.is_dynamic(cmd_arg, scope):
+            if sub_method is not None:
+                cmd_arg = self._get_command_arg(node, ("args",))
+                if (
+                    cmd_arg is not None
+                    and self._has_shell_true(node)
+                    and FlowAnalyzer.is_dynamic(cmd_arg, scope)
+                ):
                     msg = (
                         f"Possible OS command injection: dynamic command in "
                         f"`subprocess.{sub_method}(shell=True)`."
