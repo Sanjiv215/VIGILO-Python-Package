@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from vigilo.detectors.base import BaseDetector
-from vigilo.models import DetectorMeta, Finding, Severity
+from vigilo.models import DetectorMeta, Finding, Location, Severity
 from vigilo.redaction import COMMON_SECRET_PATTERNS as COMMON_SECRET_PATTERNS
 from vigilo.redaction import redact_value_in_line
 
@@ -51,6 +51,7 @@ class HardcodedSecretsDetector(BaseDetector):
         val: str,
         message: str,
         fix_hint: str,
+        col_override: int | None = None,
     ) -> Finding:
         finding = self.create_finding(
             node=node,
@@ -60,6 +61,15 @@ class HardcodedSecretsDetector(BaseDetector):
             fix_hint=fix_hint,
             confidence="high",
         )
+        loc = finding.location
+        if col_override is not None:
+            loc = Location(
+                file=loc.file,
+                line=loc.line,
+                col=col_override,
+                end_line=loc.end_line,
+                end_col=loc.end_col,
+            )
         span: tuple[int, int] | None = None
         lineno = getattr(node, "lineno", 0)
         end_lineno = getattr(node, "end_lineno", None)
@@ -69,6 +79,7 @@ class HardcodedSecretsDetector(BaseDetector):
             span = (col, end_col)
         return replace(
             finding,
+            location=loc,
             source_line=redact_value_in_line(finding.source_line, val, span=span),
         )
 
@@ -79,40 +90,50 @@ class HardcodedSecretsDetector(BaseDetector):
         file_path: Path,
         source: str,
         name_hint: str | None = None,
-    ) -> Finding | None:
+    ) -> list[Finding]:
         val = val.strip()
-        # 1. Check known high-entropy / signature patterns
+        results: list[Finding] = []
+        base_col = getattr(node, "col_offset", 0)
+        # 1. Check known high-entropy / signature patterns (preserve multiple matches)
         for pattern_name, regex in COMMON_SECRET_PATTERNS:
-            if regex.search(val):
-                return self._redacted_finding(
-                    node=node,
-                    file_path=file_path,
-                    source=source,
-                    val=val,
-                    message=f"Hardcoded {pattern_name} detected in source code.",
-                    fix_hint=(
-                        "Store secrets in environment variables (e.g. os.environ) or "
-                        "vault managers."
-                    ),
+            for match in regex.finditer(val):
+                results.append(
+                    self._redacted_finding(
+                        node=node,
+                        file_path=file_path,
+                        source=source,
+                        val=match.group(0),
+                        message=f"Hardcoded {pattern_name} detected in source code.",
+                        fix_hint=(
+                            "Store secrets in environment variables (e.g. os.environ) or "
+                            "vault managers."
+                        ),
+                        col_override=base_col + match.start(),
+                    )
                 )
+
+        if results:
+            return results
 
         # 2. Check sensitive variable / key names
         if name_hint and SENSITIVE_VARIABLE_NAMES.match(name_hint):
             prefixes = ("http://", "https://", "/", "./", "../")
             if len(val) >= 8 and not PLACEHOLDER_REGEX.match(val) and not val.startswith(prefixes):
-                return self._redacted_finding(
-                    node=node,
-                    file_path=file_path,
-                    source=source,
-                    val=val,
-                    message=f"Hardcoded secret assigned to sensitive variable '{name_hint}'.",
-                    fix_hint=(
-                        "Load sensitive credentials dynamically from environment variables "
-                        "(e.g. os.getenv) or secret managers."
-                    ),
+                results.append(
+                    self._redacted_finding(
+                        node=node,
+                        file_path=file_path,
+                        source=source,
+                        val=val,
+                        message=f"Hardcoded secret assigned to sensitive variable '{name_hint}'.",
+                        fix_hint=(
+                            "Load sensitive credentials dynamically from environment variables "
+                            "(e.g. os.getenv) or secret managers."
+                        ),
+                    )
                 )
 
-        return None
+        return results
 
     @staticmethod
     def _extract_const_str(node: ast.AST, depth: int = 0) -> str | None:
@@ -156,8 +177,20 @@ class HardcodedSecretsDetector(BaseDetector):
 
     def run(self, tree: ast.Module, file_path: Path, source: str) -> list[Finding]:
         findings: list[Finding] = []
-        reported_lines: set[int] = set()
+        seen_locations: set[tuple[str, int, int]] = set()
+        handled_nodes: set[ast.AST] = set()
         parent_map = self.build_parent_map(tree)
+
+        def _record(items: list[Finding], expr_node: ast.AST) -> None:
+            if items:
+                handled_nodes.add(expr_node)
+                for sub in ast.walk(expr_node):
+                    handled_nodes.add(sub)
+            for item in items:
+                loc_key = (item.detector.id, item.location.line, item.location.col)
+                if loc_key not in seen_locations:
+                    seen_locations.add(loc_key)
+                    findings.append(item)
 
         for node in ast.walk(tree):
             # Check variable / attribute assignments: foo = "secret", self.api_key = "a" + "b"
@@ -168,24 +201,24 @@ class HardcodedSecretsDetector(BaseDetector):
                         name for t in node.targets if (name := self._target_name(t)) is not None
                     ]
                     name_hint = var_names[0] if var_names else None
-                    finding = self._check_string_val(
-                        val, node.value, file_path, source, name_hint=name_hint
+                    _record(
+                        self._check_string_val(
+                            val, node.value, file_path, source, name_hint=name_hint
+                        ),
+                        node.value,
                     )
-                    if finding and finding.location.line not in reported_lines:
-                        reported_lines.add(finding.location.line)
-                        findings.append(finding)
 
             # Check annotated assignments: foo: str = "secret", self.api_key: str = "a" + "b"
             elif isinstance(node, ast.AnnAssign) and node.value:
                 val = self._extract_const_str(node.value)
                 if val is not None:
                     name_hint = self._target_name(node.target)
-                    finding = self._check_string_val(
-                        val, node.value, file_path, source, name_hint=name_hint
+                    _record(
+                        self._check_string_val(
+                            val, node.value, file_path, source, name_hint=name_hint
+                        ),
+                        node.value,
                     )
-                    if finding and finding.location.line not in reported_lines:
-                        reported_lines.add(finding.location.line)
-                        findings.append(finding)
 
             # Check dictionary key-value literals: {"api_key": "secret"}
             elif isinstance(node, ast.Dict):
@@ -197,12 +230,10 @@ class HardcodedSecretsDetector(BaseDetector):
                         name_hint = None
                         if isinstance(k, ast.Constant) and isinstance(k.value, str):
                             name_hint = k.value
-                        finding = self._check_string_val(
-                            val, v, file_path, source, name_hint=name_hint
+                        _record(
+                            self._check_string_val(val, v, file_path, source, name_hint=name_hint),
+                            v,
                         )
-                        if finding and finding.location.line not in reported_lines:
-                            reported_lines.add(finding.location.line)
-                            findings.append(finding)
 
             # Check keyword arguments in function calls: connect(password="secret")
             elif isinstance(node, ast.Call):
@@ -210,55 +241,58 @@ class HardcodedSecretsDetector(BaseDetector):
                     if kw.arg:
                         val = self._extract_const_str(kw.value)
                         if val is not None:
-                            finding = self._check_string_val(
-                                val, kw.value, file_path, source, name_hint=kw.arg
-                            )
-                            if finding and finding.location.line not in reported_lines:
-                                reported_lines.add(finding.location.line)
-                                findings.append(finding)
-
-            # Check general standalone string literals / outermost constant concats
-            elif isinstance(node, ast.Constant) and isinstance(node.value, str):
-                lineno = getattr(node, "lineno", 0)
-                if lineno not in reported_lines:
-                    for pattern_name, regex in COMMON_SECRET_PATTERNS:
-                        if regex.search(node.value):
-                            finding = self._redacted_finding(
-                                node=node,
-                                file_path=file_path,
-                                source=source,
-                                val=node.value,
-                                message=f"Hardcoded {pattern_name} detected in source code.",
-                                fix_hint=(
-                                    "Store secrets in environment variables or vault managers."
+                            _record(
+                                self._check_string_val(
+                                    val, kw.value, file_path, source, name_hint=kw.arg
                                 ),
+                                kw.value,
                             )
-                            reported_lines.add(lineno)
-                            findings.append(finding)
-                            break
+
+        # Standalone string literals / outermost constant concats not already reported
+        for node in ast.walk(tree):
+            if node in handled_nodes:
+                continue
+            if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                base_col = getattr(node, "col_offset", 0)
+                for pattern_name, regex in COMMON_SECRET_PATTERNS:
+                    for match in regex.finditer(node.value):
+                        item = self._redacted_finding(
+                            node=node,
+                            file_path=file_path,
+                            source=source,
+                            val=match.group(0),
+                            message=f"Hardcoded {pattern_name} detected in source code.",
+                            fix_hint="Store secrets in environment variables or vault managers.",
+                            col_override=base_col + match.start(),
+                        )
+                        loc_key = (item.detector.id, item.location.line, item.location.col)
+                        if loc_key not in seen_locations:
+                            seen_locations.add(loc_key)
+                            findings.append(item)
 
             elif isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
                 parent = parent_map.get(node)
                 if isinstance(parent, ast.BinOp) and isinstance(parent.op, ast.Add):
                     continue
-                lineno = getattr(node, "lineno", 0)
-                if lineno not in reported_lines:
-                    concat_val = self._extract_const_str(node)
-                    if concat_val is not None:
-                        for pattern_name, regex in COMMON_SECRET_PATTERNS:
-                            if regex.search(concat_val):
-                                finding = self._redacted_finding(
-                                    node=node,
-                                    file_path=file_path,
-                                    source=source,
-                                    val=concat_val,
-                                    message=f"Hardcoded {pattern_name} detected in source code.",
-                                    fix_hint=(
-                                        "Store secrets in environment variables or vault managers."
-                                    ),
-                                )
-                                reported_lines.add(lineno)
-                                findings.append(finding)
-                                break
+                concat_val = self._extract_const_str(node)
+                if concat_val is not None:
+                    base_col = getattr(node, "col_offset", 0)
+                    for pattern_name, regex in COMMON_SECRET_PATTERNS:
+                        for match in regex.finditer(concat_val):
+                            item = self._redacted_finding(
+                                node=node,
+                                file_path=file_path,
+                                source=source,
+                                val=concat_val,
+                                message=f"Hardcoded {pattern_name} detected in source code.",
+                                fix_hint=(
+                                    "Store secrets in environment variables or vault managers."
+                                ),
+                                col_override=base_col + match.start(),
+                            )
+                            loc_key = (item.detector.id, item.location.line, item.location.col)
+                            if loc_key not in seen_locations:
+                                seen_locations.add(loc_key)
+                                findings.append(item)
 
         return findings

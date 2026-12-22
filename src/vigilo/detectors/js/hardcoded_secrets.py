@@ -9,7 +9,7 @@ from pathlib import Path
 import tree_sitter
 
 from vigilo.detectors.js.base import BaseJSDetector
-from vigilo.models import DetectorMeta, Finding, Severity
+from vigilo.models import DetectorMeta, Finding, Location, Severity
 from vigilo.parsers.js_parser import get_node_text, walk_tree
 from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_value_in_line
 
@@ -102,7 +102,14 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
         source_bytes: bytes,
     ) -> list[Finding]:
         findings: list[Finding] = []
+        seen_locations: set[tuple[str, int, int]] = set()
         all_nodes = walk_tree(tree.root_node)
+
+        def _add_finding(finding: Finding) -> None:
+            key = (finding.detector.id, finding.location.line, finding.location.col)
+            if key not in seen_locations:
+                seen_locations.add(key)
+                findings.append(finding)
 
         for node in all_nodes:
             # Check string literals, template literals, and outermost constant concats
@@ -118,7 +125,7 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                     continue
 
                 for name, pattern in self.PATTERNS:
-                    if pattern.search(val):
+                    for match in pattern.finditer(val):
                         finding = self.create_finding(
                             node=node,
                             file_path=file_path,
@@ -130,20 +137,29 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                             ),
                             confidence="high",
                         )
+                        loc = finding.location
+                        if node.start_point.row == node.end_point.row:
+                            loc = Location(
+                                file=loc.file,
+                                line=loc.line,
+                                col=loc.col + match.start(),
+                                end_line=loc.end_line,
+                                end_col=loc.end_col,
+                            )
                         span = (
                             (node.start_point.column, node.end_point.column)
                             if node.start_point.row == node.end_point.row
                             else None
                         )
-                        findings.append(
+                        _add_finding(
                             replace(
                                 finding,
+                                location=loc,
                                 source_line=redact_value_in_line(
-                                    finding.source_line, val, span=span
+                                    finding.source_line, match.group(0), span=span
                                 ),
                             )
                         )
-                        break
 
             # Check variable / property declarations with sensitive names
             elif node.type in (
@@ -204,7 +220,7 @@ class JSHardcodedSecretsDetector(BaseJSDetector):
                                         if val_node.start_point.row == val_node.end_point.row
                                         else None
                                     )
-                                    findings.append(
+                                    _add_finding(
                                         replace(
                                             finding,
                                             source_line=redact_value_in_line(

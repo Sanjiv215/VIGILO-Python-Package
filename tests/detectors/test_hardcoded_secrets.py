@@ -108,6 +108,17 @@ p4 = "-----BEGIN PGP PUBLIC KEY BLOCK-----"
 """
         self.assertEqual(len(self._scan(safe_code)), 0)
 
+    def test_multiple_secrets_same_line_preserved(self) -> None:
+        code = (
+            'cfg = {"api_key": "first_secret_1234", "db_password": "second_secret_5678"}\n'
+            'pair = "AKIAIOSFODNN7EXAMPLE sk-1234567890abcdef1234567890abcdef"\n'
+            'a = "AKIAIOSFODNN7EXAMPLE"; b = "sk-abcdef1234567890abcdef1234567890"\n'
+        )
+        findings = self._scan(code)
+        self.assertEqual(len(findings), 6)
+        cols = {(f.location.line, f.location.col) for f in findings}
+        self.assertEqual(len(cols), 6)
+
 
 if __name__ == "__main__":
     unittest.main()

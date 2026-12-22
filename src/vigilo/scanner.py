@@ -269,14 +269,24 @@ class Scanner:
             redact_finding(f) for f in all_findings if f.severity >= self.config.min_severity
         ]
 
-        # Sort findings: Highest severity first, then by file, line, and column
+        # Sort findings deterministically, then deduplicate by rule + location + message
         filtered_findings.sort(
             key=lambda f: (
                 -f.severity.rank,
                 str(f.location.file),
                 f.location.line,
                 f.location.col,
+                f.detector.id,
+                f.message,
             )
         )
 
-        return filtered_findings
+        deduped: list[Finding] = []
+        seen_keys: set[tuple[str, str, int, int, str]] = set()
+        for f in filtered_findings:
+            key = (f.detector.id, str(f.location.file), f.location.line, f.location.col, f.message)
+            if key not in seen_keys:
+                seen_keys.add(key)
+                deduped.append(f)
+
+        return deduped
