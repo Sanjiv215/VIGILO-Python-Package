@@ -20,7 +20,7 @@ Thank you for contributing to Vigilo! This document outlines our development wor
 
 3. **Install in editable mode with development dependencies:**
    ```bash
-   pip install -e .[dev]
+   python -m pip install -e ".[dev]"
    ```
 
 ---
@@ -30,15 +30,19 @@ Thank you for contributing to Vigilo! This document outlines our development wor
 Ensure all tests, linters, and type checkers pass before submitting a Pull Request:
 
 ```bash
-# Run unit tests
-python -m unittest discover -s tests
+# Run the same test runner as CI
+python -m pytest -v --strict-markers
 
 # Run linter and check formatting
 ruff check .
 ruff format --check .
 
 # Run static type checker
-mypy src
+mypy --strict src tests
+
+# Run security and dependency checks
+bandit -r src/vigilo/ -s B112
+pip-audit --local
 ```
 
 ---
