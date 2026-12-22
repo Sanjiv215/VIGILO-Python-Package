@@ -52,6 +52,32 @@ def test_static():
         findings = self._scan(code)
         self.assertEqual(len(findings), 0)
 
+    def test_aliases_and_shadowing(self) -> None:
+        vuln_code = """
+import builtins as bi
+from builtins import eval as run_eval, exec as run_exec, compile as make_code
+
+def f(payload):
+    bi.eval(payload)
+    run_eval(payload)
+    run_exec(payload)
+    make_code(payload, "<x>", "exec")
+"""
+        findings = self._scan(vuln_code)
+        self.assertEqual(len(findings), 4)
+
+        shadowed_code = """
+def eval(x):
+    return x
+
+def f(payload):
+    eval(payload)
+
+def g(exec, payload):
+    exec(payload)
+"""
+        self.assertEqual(len(self._scan(shadowed_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

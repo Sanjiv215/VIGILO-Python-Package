@@ -71,6 +71,40 @@ def clear_screen():
         findings = self._scan(code)
         self.assertEqual(len(findings), 0)
 
+    def test_aliases_and_shadowing(self) -> None:
+        vuln_code = """
+import os as operating_sys
+import subprocess as sp
+from os import system as run_sys
+from subprocess import run as sp_run
+
+def f(cmd):
+    operating_sys.system(cmd)
+    run_sys(cmd)
+    sp.run(cmd, shell=True)
+    sp_run(cmd, shell=True)
+"""
+        findings = self._scan(vuln_code)
+        self.assertEqual(len(findings), 4)
+
+        shadowed_code = """
+import subprocess as sp
+from mylib import run
+
+def call(cmd, shell=False):
+    return cmd
+
+def f(cmd):
+    run(cmd, shell=True)
+    call(cmd, shell=True)
+    sp = object()
+    sp.run(cmd, shell=True)
+
+def g(os, cmd):
+    os.system(cmd)
+"""
+        self.assertEqual(len(self._scan(shadowed_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

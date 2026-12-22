@@ -62,6 +62,46 @@ def load_static():
         findings = self._scan(code)
         self.assertEqual(len(findings), 0)
 
+    def test_aliases_and_shadowing(self) -> None:
+        vuln_code = """
+import pickle as pkl
+from pickle import loads as p_loads
+import yaml as y
+from yaml import load as y_load
+
+def f(data):
+    pkl.loads(data)
+    p_loads(data)
+    y.load(data)
+    y_load(data)
+"""
+        findings = self._scan(vuln_code)
+        self.assertEqual(len(findings), 4)
+
+        safe_alias_code = """
+import yaml as y
+from yaml import SafeLoader as SL
+
+def f(raw):
+    return y.load(raw, Loader=SL)
+"""
+        self.assertEqual(len(self._scan(safe_alias_code)), 0)
+
+        shadowed_code = """
+import pickle as pkl
+from mylib import loads, load
+
+def f(data):
+    loads(data)
+    load(data)
+    pkl = object()
+    pkl.loads(data)
+
+def g(yaml, raw):
+    yaml.load(raw)
+"""
+        self.assertEqual(len(self._scan(shadowed_code)), 0)
+
 
 if __name__ == "__main__":
     unittest.main()

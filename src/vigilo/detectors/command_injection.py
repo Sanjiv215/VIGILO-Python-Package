@@ -5,7 +5,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-from vigilo.detectors.base import BaseDetector
+from vigilo.detectors.base import BaseDetector, resolve_call_symbols
 from vigilo.flow import FlowAnalyzer
 from vigilo.models import DetectorMeta, Finding, Severity
 
@@ -16,6 +16,7 @@ SUBPROCESS_METHODS = {
     "check_call",
     "check_output",
 }
+OS_CMD_METHODS = {"system", "popen"}
 
 
 class CommandInjectionDetector(BaseDetector):
@@ -40,53 +41,68 @@ class CommandInjectionDetector(BaseDetector):
     def run(self, tree: ast.Module, file_path: Path, source: str) -> list[Finding]:
         findings: list[Finding] = []
         parent_map = self.build_parent_map(tree)
+        resolver = resolve_call_symbols(tree)
 
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
 
-            scope = self.get_enclosing_function(node, parent_map)
+            scope = self.get_enclosing_function(node, parent_map) or tree
+            resolved = resolver.call_targets.get(node)
+            bindings = resolver.node_bindings.get(node, {})
 
-            # Check os.system(...) and os.popen(...)
-            if isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
-                if node.func.value.id == "os" and node.func.attr in ("system", "popen"):
-                    if node.args and FlowAnalyzer.is_dynamic(node.args[0], scope):
-                        attr = node.func.attr
-                        msg = f"Possible OS command injection: dynamic command in `os.{attr}()`."
-                        hint = (
-                            "Use `subprocess.run([...], shell=False)` with an argument list "
-                            "instead of invoking shell commands."
+            # Check os.system(...) and os.popen(...) (including aliases)
+            os_method: str | None = None
+            if resolved in ("os.system", "os.popen"):
+                os_method = resolved.split(".", 1)[1]
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                if (
+                    node.func.value.id == "os"
+                    and node.func.attr in OS_CMD_METHODS
+                    and not resolver.is_bound("os", bindings)
+                ):
+                    os_method = node.func.attr
+
+            if os_method is not None:
+                if node.args and FlowAnalyzer.is_dynamic(node.args[0], scope):
+                    msg = f"Possible OS command injection: dynamic command in `os.{os_method}()`."
+                    hint = (
+                        "Use `subprocess.run([...], shell=False)` with an argument list "
+                        "instead of invoking shell commands."
+                    )
+                    findings.append(
+                        self.create_finding(
+                            node=node,
+                            file_path=file_path,
+                            source=source,
+                            message=msg,
+                            fix_hint=hint,
+                            severity=self.meta.severity,
+                            confidence="high",
                         )
-                        findings.append(
-                            self.create_finding(
-                                node=node,
-                                file_path=file_path,
-                                source=source,
-                                message=msg,
-                                fix_hint=hint,
-                                severity=self.meta.severity,
-                                confidence="high",
-                            )
-                        )
-                        continue
+                    )
+                    continue
 
-            # Check subprocess methods with shell=True and dynamic input
-            is_subprocess = False
-            func_name = ""
-            if isinstance(node.func, ast.Attribute):
-                if isinstance(node.func.value, ast.Name) and node.func.value.id == "subprocess":
-                    is_subprocess = True
-                    func_name = node.func.attr
-            elif isinstance(node.func, ast.Name) and node.func.id in SUBPROCESS_METHODS:
-                is_subprocess = True
-                func_name = node.func.id
+            # Check subprocess methods with shell=True and dynamic input (including aliases)
+            sub_method: str | None = None
+            if resolved and resolved.startswith("subprocess."):
+                cand = resolved.split(".", 1)[1]
+                if cand in SUBPROCESS_METHODS:
+                    sub_method = cand
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                if (
+                    node.func.value.id == "subprocess"
+                    and node.func.attr in SUBPROCESS_METHODS
+                    and not resolver.is_bound("subprocess", bindings)
+                ):
+                    sub_method = node.func.attr
 
-            if is_subprocess and func_name in SUBPROCESS_METHODS and node.args:
+            if sub_method is not None and node.args:
                 cmd_arg = node.args[0]
                 if self._has_shell_true(node) and FlowAnalyzer.is_dynamic(cmd_arg, scope):
                     msg = (
                         f"Possible OS command injection: dynamic command in "
-                        f"`subprocess.{func_name}(shell=True)`."
+                        f"`subprocess.{sub_method}(shell=True)`."
                     )
                     hint = (
                         "Avoid `shell=True`. Pass a list of command arguments with `shell=False` "
