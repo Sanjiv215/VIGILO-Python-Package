@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 DEFAULT_EXCLUDES: tuple[str, ...] = (
@@ -152,6 +152,7 @@ def discover_files(
     exclude_patterns: Sequence[str] | None = None,
     follow_symlinks: bool = False,
     extensions: Sequence[str] | None = None,
+    on_error: Callable[[OSError], None] | None = None,
 ) -> list[Path]:
     """Discover all supported source files under target path.
 
@@ -160,6 +161,7 @@ def discover_files(
         exclude_patterns: Patterns to exclude (defaults to DEFAULT_EXCLUDES).
         follow_symlinks: Whether to follow symbolic links during traversal.
         extensions: Allowed file extensions (defaults to SUPPORTED_EXTENSIONS).
+        on_error: Optional callback for directory traversal errors.
 
     Returns:
         Sorted list of resolved/normalized file paths.
@@ -206,7 +208,7 @@ def discover_files(
         except OSError:
             return False
 
-    for root, dirs, files in os.walk(target_path, followlinks=follow_symlinks):
+    for root, dirs, files in os.walk(target_path, followlinks=follow_symlinks, onerror=on_error):
         root_path = Path(root)
 
         # Prevent symlink directory loops when followlinks=True

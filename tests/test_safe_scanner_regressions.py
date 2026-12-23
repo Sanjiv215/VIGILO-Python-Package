@@ -1,6 +1,7 @@
 """Regression tests for fail-closed scanner and privacy behavior."""
 
 import json
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -63,10 +64,9 @@ def test_multiline_private_key_body_is_never_in_report_text() -> None:
 
     marker = "synthetic-fixture-key-body"
     pem_type = "PRIVATE KEY"
-    original = (
-        f"before\n-----BEGIN RSA {pem_type}-----\n{marker}\n"
-        "-----END RSA PRIVATE KEY-----\nafter"
-    )
+    prefix = f"before\n-----BEGIN RSA {pem_type}-----\n"
+    suffix = "\n-----END RSA PRIVATE KEY-----\nafter"
+    original = f"{prefix}{marker}{suffix}"
     redacted = redact_text(original)
     assert marker not in redacted
     assert "before" in redacted and "after" in redacted
@@ -118,6 +118,25 @@ def test_explicit_extensions_match_env_files_and_case_insensitively(tmp_path: Pa
     for name in (".env", ".env.local", "code.PY", "exclude.js"):
         (tmp_path / name).write_text("fixture")
     assert [p.name for p in discover_files(tmp_path, extensions=[".ENV", ".PY"])] == [
-        ".env", ".env.local", "code.PY",
+        ".env",
+        ".env.local",
+        "code.PY",
     ]
     assert discover_files(tmp_path, extensions=[]) == []
+
+
+def test_directory_walk_error_prevents_false_clean_result(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake_walk(
+        *args: object, onerror: Callable[[OSError], None] | None = None, **kwargs: object
+    ) -> Iterator[tuple[str, list[str], list[str]]]:
+        assert onerror is not None
+        onerror(PermissionError(13, "denied", str(tmp_path / "blocked")))
+        return iter(())
+
+    monkeypatch.setattr("vigilo.discovery.os.walk", fake_walk)
+    scanner = Scanner(ScanConfig(paths=[tmp_path]))
+    assert scanner.scan() == []
+    assert scanner.incomplete
+    assert scanner.errors[0].file == tmp_path / "blocked"

@@ -253,10 +253,19 @@ class Scanner:
         self.errors = []
         all_files: set[Path] = set()
         for target in self.config.paths:
+
+            def record_discovery_error(error: OSError, root: Path = Path(target)) -> None:
+                self._record_error(
+                    Path(error.filename) if error.filename else root,
+                    "read",
+                    "Directory discovery failed",
+                )
+
             discovered = discover_files(
                 target=target,
                 exclude_patterns=self.config.exclude_patterns,
                 follow_symlinks=self.config.follow_symlinks,
+                on_error=record_discovery_error,
             )
             all_files.update(discovered)
 
