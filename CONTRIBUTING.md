@@ -58,7 +58,8 @@ To add a new vulnerability detector:
    - Use `FlowAnalyzer.is_dynamic()` or `FlowAnalyzer.is_constant()` to eliminate false positives.
 
 2. **Register the detector** in `src/vigilo/detectors/__init__.py`:
-   - Add the detector class to `ALL_DETECTORS`.
+   - For Python, add the detector class to `PYTHON_SECURITY_DETECTORS` or `PYTHON_CORRECTNESS_DETECTORS` according to its metadata category. The combined registry is derived from these lists; do not edit the `ALL_DETECTORS` alias directly.
+   - For JavaScript or TypeScript, subclass `BaseJSDetector` and register the class in the separate `JS_DETECTORS` tuple in `src/vigilo/detectors/js/__init__.py`.
 
 3. **Add comprehensive unit tests** in `tests/detectors/test_<detector_name>.py`:
    - Include test cases for **True Positives** (flawed code that must trigger).
