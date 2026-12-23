@@ -18,3 +18,12 @@ def test_cli_excludes_extend_builtin_defaults(tmp_path: Path, capsys: pytest.Cap
     report = json.loads(capsys.readouterr().out)
     assert report["complete"] is True
     assert report["findings"] == []
+
+
+def test_security_only_invalid_python_is_not_reported_clean(tmp_path: Path) -> None:
+    path = tmp_path / "invalid.py"
+    path.write_text("def incomplete(\n")
+    scanner = Scanner(ScanConfig(paths=[path], include_correctness=False))
+    assert scanner.scan() == []
+    assert scanner.incomplete
+    assert scanner.errors[0].stage == "parse"

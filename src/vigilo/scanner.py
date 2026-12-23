@@ -122,6 +122,7 @@ class Scanner:
                 for detector in self.py_detectors:
                     if isinstance(detector, SyntaxErrorDetector):
                         return [detector.check_syntax_error(error, file_path, source)]
+                self._record_error(file_path, "parse", "Invalid Python syntax")
             elif error is not None:
                 stage = "read" if str(error).startswith("Failed to read file") else "parse"
                 self._record_error(file_path, stage, str(error))
