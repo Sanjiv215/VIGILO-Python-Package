@@ -52,8 +52,10 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _DB_URL_CREDS_RE = re.compile(
     r"((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s]+:[^@\s]+(@[^/\s]+/[^?\s]+)"
 )
-_PRIVATE_KEY_HEADER_RE = re.compile(
-    r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----.*"
+_PRIVATE_KEY_BLOCK_RE = re.compile(
+    r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----"
+    r".*?(?:-----END (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----|$)",
+    re.DOTALL,
 )
 _INLINE_SENSITIVE_ASSIGN_RE = re.compile(
     r"""(?P<prefix>(?:["']?(?:(?:api|secret|auth|jwt|private|client|db|database|admin|service|access|master|encryption|token|session)[-_]?(?:key|secret|token|password|pass|cred|credential)s?|(?:password|passwd|secret|token|api_?key)|[a-zA-Z0-9_]*_(?:key|secret|token|password|credential|apikey))["']?\s*(?::|=)\s*)(?P<quote>["'`]))(?P<val>[^"'`\r\n]{8,})(?P=quote)""",
@@ -77,7 +79,7 @@ def redact_text(text: str) -> str:
     if not text:
         return text
 
-    result = _PRIVATE_KEY_HEADER_RE.sub(f"-----BEGIN {REDACTED} PRIVATE KEY-----", text)
+    result = _PRIVATE_KEY_BLOCK_RE.sub(f"-----BEGIN {REDACTED} PRIVATE KEY-----", text)
     result = _DB_URL_CREDS_RE.sub(_redact_db_url, result)
     for pattern_name, regex in COMMON_SECRET_PATTERNS:
         if pattern_name in (

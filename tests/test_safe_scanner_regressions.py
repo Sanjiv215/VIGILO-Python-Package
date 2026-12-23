@@ -4,11 +4,14 @@ import json
 from pathlib import Path
 
 import pytest
+
 from vigilo.cli import main
 from vigilo.scanner import ScanConfig, Scanner
 
 
-def test_cli_excludes_extend_builtin_defaults(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_excludes_extend_builtin_defaults(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     hidden = tmp_path / ".git"
     hidden.mkdir()
     (hidden / "ignored.py").write_text("unbound_name\n")
@@ -53,3 +56,18 @@ def test_python_parser_accepts_utf8_bom(tmp_path: Path) -> None:
     tree, source, error = Scanner.parse_python_file(path)
     assert tree is not None and error is None
     assert source == "value = 1\n"
+
+
+def test_multiline_private_key_body_is_never_in_report_text() -> None:
+    from vigilo.redaction import redact_text
+
+    marker = "synthetic-fixture-key-body"
+    pem_type = "PRIVATE KEY"
+    original = (
+        f"before\n-----BEGIN RSA {pem_type}-----\n{marker}\n"
+        "-----END RSA PRIVATE KEY-----\nafter"
+    )
+    redacted = redact_text(original)
+    assert marker not in redacted
+    assert "before" in redacted and "after" in redacted
+    assert marker not in redact_text(f"-----BEGIN {pem_type}-----\n{marker}")
