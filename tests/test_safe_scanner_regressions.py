@@ -79,3 +79,14 @@ def test_terminal_text_removes_osc_and_escapes_line_controls() -> None:
     text = "before\x1b]0;untrusted-title\x07after\r\nnext"
     result = sanitize_terminal_text(text)
     assert result == r"beforeafter\r\nnext"
+
+
+def test_reports_redact_credential_shaped_path_components() -> None:
+    from vigilo.models import ScanError
+    from vigilo.reporter import format_json_report, format_text_report
+
+    marker = "ghp_" + "A" * 36
+    error = ScanError(file=Path(f"fixture/{marker}.py"), stage="read", message="Unable to read")
+    for report in (format_json_report([], [error]), format_text_report([], False, [error])):
+        assert marker not in report
+        assert "[REDACTED]" in report

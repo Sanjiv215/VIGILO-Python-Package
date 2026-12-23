@@ -63,7 +63,7 @@ def _format_text_errors(errors: Sequence[ScanError], use_color: bool) -> list[st
     lines = [f"  {err_color}⚠ Scan incomplete: {len(errors)} error(s) encountered{reset}"]
     for err in errors:
         det = f" ({err.detector_id})" if err.detector_id else ""
-        loc = sanitize_terminal_text(str(err.file))
+        loc = sanitize_terminal_text(redact_text(str(err.file)))
         msg = sanitize_terminal_text(redact_text(err.message))
         lines.append(f"  {dim}│{reset} {bold}{loc}{reset} [{err.stage}]{det}: {msg}")
     lines.append("")
@@ -94,7 +94,7 @@ def format_text_report(
         cat_counts[finding.category] = cat_counts.get(finding.category, 0) + 1
 
         sev_colored = f"{_severity_color(sev, use_color)}{sev.value.upper()}{reset}"
-        loc_str = f"{bold}{sanitize_terminal_text(str(finding.location))}{reset}"
+        loc_str = f"{bold}{sanitize_terminal_text(redact_text(str(finding.location)))}{reset}"
         conf_str = f"{dim}[confidence: {finding.confidence}]{reset}"
         meta = finding.detector
 
@@ -165,7 +165,7 @@ def format_json_report(
                 "message": redact_text(f.message),
                 "fix_hint": redact_text(f.fix_hint),
                 "location": {
-                    "file": str(f.location.file),
+                    "file": redact_text(str(f.location.file)),
                     "line": f.location.line,
                     "col": f.location.col,
                     "end_line": f.location.end_line,
@@ -177,7 +177,7 @@ def format_json_report(
         ],
         "errors": [
             {
-                "file": str(e.file),
+                "file": redact_text(str(e.file)),
                 "stage": e.stage,
                 "detector_id": e.detector_id,
                 "message": sanitize_terminal_text(redact_text(e.message)),
