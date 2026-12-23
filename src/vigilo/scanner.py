@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import tokenize
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -94,13 +95,10 @@ class Scanner:
     ) -> tuple[ast.Module | None, str, SyntaxError | str | None]:
         """Safely read and parse a Python source file into an AST module."""
         try:
-            source = file_path.read_text(encoding="utf-8")
-        except UnicodeDecodeError:
-            try:
-                source = file_path.read_text(encoding="latin-1")
-            except Exception as e:
-                return None, "", f"Failed to read file: {e}"
-        except Exception as e:
+            # Honor Python source encoding declarations and UTF-8 BOMs.
+            with tokenize.open(file_path) as source_file:
+                source = source_file.read()
+        except (OSError, UnicodeError, SyntaxError, LookupError) as e:
             return None, "", f"Failed to read file: {e}"
 
         try:

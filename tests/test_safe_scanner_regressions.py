@@ -36,3 +36,20 @@ def test_security_only_invalid_javascript_is_not_reported_clean(tmp_path: Path) 
     scanner.scan()
     assert scanner.incomplete
     assert scanner.errors[0].stage == "parse"
+
+
+def test_python_parser_respects_declared_source_encoding(tmp_path: Path) -> None:
+    path = tmp_path / "encoding.py"
+    content = "# coding: cp1252\nlabel = '€'\n"
+    path.write_bytes(content.encode("cp1252"))
+    tree, source, error = Scanner.parse_python_file(path)
+    assert tree is not None and error is None
+    assert source == content
+
+
+def test_python_parser_accepts_utf8_bom(tmp_path: Path) -> None:
+    path = tmp_path / "bom.py"
+    path.write_bytes("value = 1\n".encode("utf-8-sig"))
+    tree, source, error = Scanner.parse_python_file(path)
+    assert tree is not None and error is None
+    assert source == "value = 1\n"
