@@ -8,6 +8,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from vigilo import __version__
+from vigilo.discovery import DEFAULT_EXCLUDES
 from vigilo.models import Severity
 from vigilo.reporter import format_report
 from vigilo.scanner import ScanConfig, Scanner
@@ -157,7 +158,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         config = ScanConfig(
             paths=[target_path],
             min_severity=min_severity,
-            exclude_patterns=excludes if excludes else None,
+            exclude_patterns=[*DEFAULT_EXCLUDES, *excludes] if excludes else None,
             include_correctness=include_correctness,
             categories=categories,
         )

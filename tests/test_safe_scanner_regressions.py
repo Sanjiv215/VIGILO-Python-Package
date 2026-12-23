@@ -1,0 +1,20 @@
+"""Regression tests for fail-closed scanner and privacy behavior."""
+
+import json
+from pathlib import Path
+
+import pytest
+from vigilo.cli import main
+from vigilo.scanner import ScanConfig, Scanner
+
+
+def test_cli_excludes_extend_builtin_defaults(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    hidden = tmp_path / ".git"
+    hidden.mkdir()
+    (hidden / "ignored.py").write_text("unbound_name\n")
+    (tmp_path / "generated.py").write_text("unbound_name\n")
+    (tmp_path / "normal.py").write_text("value = 1\n")
+    assert main(["scan", str(tmp_path), "--exclude", "generated.py", "--format", "json"]) == 0
+    report = json.loads(capsys.readouterr().out)
+    assert report["complete"] is True
+    assert report["findings"] == []
