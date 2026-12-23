@@ -201,9 +201,11 @@ options:
 
 | Code | Meaning |
 |---|---|
-| `0` | Clean — no vulnerabilities found at or above `--min-severity` |
-| `1` | Vulnerabilities detected |
-| `2` | Execution or path error |
+| `0` | Scan completed without findings at or above `--min-severity` |
+| `1` | Scan completed with security or correctness findings |
+| `2` | Execution, invalid path/arguments, or incomplete scan due to operational errors |
+
+In CI, a scan with exit code `2` is not proof that the target is clean, even when no findings were reported. For JSON reports, check the top-level `complete` flag and inspect `errors` (including `file`, `stage`, and `detector_id`) before treating a scan as complete. An early CLI failure may return exit code `2` without a JSON report. Reports can include file paths and source snippets; review them before sharing externally.
 
 ---
 
