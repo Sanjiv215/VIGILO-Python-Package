@@ -71,3 +71,11 @@ def test_multiline_private_key_body_is_never_in_report_text() -> None:
     assert marker not in redacted
     assert "before" in redacted and "after" in redacted
     assert marker not in redact_text(f"-----BEGIN {pem_type}-----\n{marker}")
+
+
+def test_terminal_text_removes_osc_and_escapes_line_controls() -> None:
+    from vigilo.reporter import sanitize_terminal_text
+
+    text = "before\x1b]0;untrusted-title\x07after\r\nnext"
+    result = sanitize_terminal_text(text)
+    assert result == r"beforeafter\r\nnext"

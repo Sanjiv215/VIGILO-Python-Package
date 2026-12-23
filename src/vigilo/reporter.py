@@ -24,11 +24,15 @@ _ANSI_OR_CONTROL_RE = re.compile(
     r"\x1b(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])|[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]"
 )
 
+_OSC_RE = re.compile(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)")
+
 MAX_SNIPPET_LENGTH = 200
 
 
 def sanitize_terminal_text(text: str) -> str:
     """Sanitize text to prevent ANSI escape sequence injection and terminal manipulation."""
+    text = _OSC_RE.sub("", text)
+    text = text.replace("\r", r"\r").replace("\n", r"\n")
     return _ANSI_OR_CONTROL_RE.sub("", text)
 
 
