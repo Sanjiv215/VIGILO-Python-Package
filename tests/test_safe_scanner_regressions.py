@@ -90,3 +90,14 @@ def test_reports_redact_credential_shaped_path_components() -> None:
     for report in (format_json_report([], [error]), format_text_report([], False, [error])):
         assert marker not in report
         assert "[REDACTED]" in report
+
+
+def test_cli_error_output_does_not_reveal_credential_shaped_path(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    marker = "ghp_" + "A" * 36
+    assert main(["scan", str(tmp_path / f"{marker}\nmissing.py")]) == 2
+    output = capsys.readouterr().err
+    assert marker not in output
+    assert "[REDACTED]" in output
+    assert r"\nmissing.py" in output

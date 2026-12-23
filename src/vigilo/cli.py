@@ -10,7 +10,8 @@ from pathlib import Path
 from vigilo import __version__
 from vigilo.discovery import DEFAULT_EXCLUDES
 from vigilo.models import Severity
-from vigilo.reporter import format_report
+from vigilo.redaction import redact_text
+from vigilo.reporter import format_report, sanitize_terminal_text
 from vigilo.scanner import ScanConfig, Scanner
 
 
@@ -130,7 +131,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     target_str = getattr(args, "target", ".")
     target_path = Path(target_str)
     if not target_path.exists():
-        sys.stderr.write(f"Error: Target path does not exist: {target_str}\n")
+        safe_target = sanitize_terminal_text(redact_text(target_str))
+        sys.stderr.write(f"Error: Target path does not exist: {safe_target}\n")
         return 2
 
     out_format = getattr(args, "format", "text")
@@ -165,7 +167,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         scanner = Scanner(config)
         findings = scanner.scan()
     except Exception as e:
-        sys.stderr.write(f"Scan error: {e}\n")
+        safe_error = sanitize_terminal_text(redact_text(str(e)))
+        sys.stderr.write(f"Scan error: {safe_error}\n")
         return 2
 
     report_str = format_report(
