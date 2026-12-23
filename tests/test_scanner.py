@@ -185,7 +185,7 @@ class TestScanner(unittest.TestCase):
             old_stdout = sys.stdout
             try:
                 sys.stdout = out
-                with patch.object(Path, "read_text", side_effect=PermissionError("denied")):
+                with patch("vigilo.scanner.tokenize.open", side_effect=PermissionError("denied")):
                     code = main(["scan", str(py_file), "--no-color"])
             finally:
                 sys.stdout = old_stdout

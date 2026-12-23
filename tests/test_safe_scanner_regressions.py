@@ -101,3 +101,12 @@ def test_cli_error_output_does_not_reveal_credential_shaped_path(
     assert marker not in output
     assert "[REDACTED]" in output
     assert r"\nmissing.py" in output
+
+
+def test_undecodable_config_file_marks_scan_incomplete(tmp_path: Path) -> None:
+    file_path = tmp_path / "invalid.json"
+    file_path.write_bytes(b"\xff\xff")
+    scanner = Scanner(ScanConfig(paths=[file_path]))
+    assert scanner.scan() == []
+    assert scanner.incomplete
+    assert scanner.errors[0].stage == "read"

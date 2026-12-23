@@ -216,7 +216,7 @@ class Scanner:
 
     def _scan_config_file(self, file_path: Path) -> list[Finding]:
         try:
-            content = file_path.read_text(encoding="utf-8", errors="replace")
+            content = file_path.read_text(encoding="utf-8-sig")
         except Exception as e:
             self._record_error(file_path, "read", f"Failed to read file: {e}")
             return []
