@@ -27,3 +27,12 @@ def test_security_only_invalid_python_is_not_reported_clean(tmp_path: Path) -> N
     assert scanner.scan() == []
     assert scanner.incomplete
     assert scanner.errors[0].stage == "parse"
+
+
+def test_security_only_invalid_javascript_is_not_reported_clean(tmp_path: Path) -> None:
+    path = tmp_path / "invalid.js"
+    path.write_text("function incomplete(\n")
+    scanner = Scanner(ScanConfig(paths=[path], include_correctness=False))
+    scanner.scan()
+    assert scanner.incomplete
+    assert scanner.errors[0].stage == "parse"

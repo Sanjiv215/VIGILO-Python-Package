@@ -179,6 +179,8 @@ class Scanner:
         findings: list[Finding] = []
 
         # 2. Syntax / structural parse errors detected by Tree-Sitter
+        if tree.root_node.has_error and syntax_detector is None:
+            self._record_error(file_path, "parse", "Invalid JavaScript or TypeScript syntax")
         if tree.root_node.has_error and syntax_detector is not None:
             err_info = find_first_syntax_error(tree, raw_bytes)
             if err_info is not None:
