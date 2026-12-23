@@ -166,7 +166,7 @@ def discover_files(
     """
     target_path = Path(target)
     excludes = tuple(exclude_patterns) if exclude_patterns is not None else DEFAULT_EXCLUDES
-    allowed_exts = tuple(extensions) if extensions is not None else SUPPORTED_EXTENSIONS
+    allowed_exts = tuple(ext.lower() for ext in extensions) if extensions is not None else None
 
     if not follow_symlinks and target_path.is_symlink():
         return []
@@ -175,8 +175,11 @@ def discover_files(
         raise FileNotFoundError(f"Target path does not exist: {target_path}")
 
     def _file_matches(fp: Path) -> bool:
-        if allowed_exts is SUPPORTED_EXTENSIONS:
+        if allowed_exts is None:
             return is_supported_file(fp)
+        name = fp.name.lower()
+        if ".env" in allowed_exts and (name == ".env" or name.startswith(".env.")):
+            return True
         return fp.suffix.lower() in allowed_exts
 
     if target_path.is_file():

@@ -110,3 +110,14 @@ def test_undecodable_config_file_marks_scan_incomplete(tmp_path: Path) -> None:
     assert scanner.scan() == []
     assert scanner.incomplete
     assert scanner.errors[0].stage == "read"
+
+
+def test_explicit_extensions_match_env_files_and_case_insensitively(tmp_path: Path) -> None:
+    from vigilo.discovery import discover_files
+
+    for name in (".env", ".env.local", "code.PY", "exclude.js"):
+        (tmp_path / name).write_text("fixture")
+    assert [p.name for p in discover_files(tmp_path, extensions=[".ENV", ".PY"])] == [
+        ".env", ".env.local", "code.PY",
+    ]
+    assert discover_files(tmp_path, extensions=[]) == []
