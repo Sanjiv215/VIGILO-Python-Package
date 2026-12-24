@@ -73,7 +73,7 @@ def parse_js_ts(
         try:
             source_str = source.decode("utf-8")
         except UnicodeDecodeError:
-            source_str = source.decode("latin-1", errors="replace")
+            return None, "", source_bytes, "Invalid UTF-8 source encoding"
 
     try:
         lang = select_language_for_file(file_path)

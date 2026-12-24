@@ -19,3 +19,21 @@ def test_full_scan_syntax_error_marks_coverage_incomplete(tmp_path):
     security_only = Scanner(ScanConfig(paths=[clean], include_correctness=False))
     assert security_only.scan() == []
     assert not security_only.incomplete
+
+
+def test_invalid_js_encoding_is_a_read_error(tmp_path):
+    from vigilo.parsers.js_parser import parse_js_ts
+    from vigilo.scanner import ScanConfig, Scanner
+
+    path = tmp_path / "invalid.js"
+    raw = b"//\xff\nconst value = 1;\n"
+    path.write_bytes(raw)
+    tree, text, raw_bytes, error = parse_js_ts(raw, path)
+    assert tree is None
+    assert text == ""
+    assert raw_bytes == raw
+    assert error == "Invalid UTF-8 source encoding"
+    scanner = Scanner(ScanConfig(paths=[path]))
+    assert scanner.scan() == []
+    assert scanner.incomplete
+    assert scanner.errors[0].stage == "read"

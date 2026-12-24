@@ -160,6 +160,9 @@ class Scanner:
         # 1. Total parse failure (tree is None)
         if tree is None:
             err_msg = error or "Failed to parse JS/TS syntax tree"
+            if err_msg == "Invalid UTF-8 source encoding":
+                self._record_error(file_path, "read", err_msg)
+                return []
             self._record_error(file_path, "parse", err_msg)
             if syntax_detector is not None:
                 return [
