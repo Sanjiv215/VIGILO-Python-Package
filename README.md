@@ -118,13 +118,18 @@ vigilo scan . --exclude "tests/*" --exclude "node_modules/*" --exclude "dist/*"
 ### Python API
 
 ```python
-from vigilo import scan
+from vigilo import scan, scan_with_result
 
-# Security scan (default)
-findings = scan("src/")
+# Security-only scan
+findings = scan("src/", include_correctness=False)
 
-# Security + Correctness scan
-all_findings = scan("src/", include_correctness=True)
+# Security + Correctness scan (default)
+all_findings = scan("src/")
+
+# When scan completeness matters, preserve operational errors as well.
+result = scan_with_result("src/")
+if not result.complete:
+    print(f"Scan incomplete: {len(result.errors)} error(s)")
 
 for finding in findings:
     print(

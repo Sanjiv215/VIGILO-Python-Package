@@ -163,3 +163,20 @@ def test_invalid_category_config_fails_explicitly(tmp_path):
             Scanner(ScanConfig(paths=[tmp_path], categories=invalid))
     scanner = Scanner(ScanConfig(paths=[tmp_path], categories=["security"]))
     assert scanner.py_detectors
+
+
+def test_structured_api_result_preserves_findings_and_errors(tmp_path):
+    import vigilo
+
+    broken = tmp_path / "broken.py"
+    broken.write_text("def incomplete(\n")
+    result = vigilo.scan_with_result(broken)
+    assert not result.complete
+    assert result.errors[0].stage == "parse"
+    assert result.findings[0].detector.id == "VIGILO-C01"
+    clean = tmp_path / "clean.py"
+    clean.write_text("value = 1\n")
+    clean_result = vigilo.scan_with_result(clean)
+    assert clean_result.complete
+    assert clean_result.errors == []
+    assert clean_result.findings == vigilo.scan(clean)

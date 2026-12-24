@@ -123,3 +123,16 @@ class ScanError:
     stage: str  # "read", "parse", "detector"
     message: str
     detector_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ScanResult:
+    """A scan's findings and the errors that limit its coverage."""
+
+    findings: list[Finding]
+    errors: list[ScanError]
+
+    @property
+    def complete(self) -> bool:
+        """Whether the scan completed without operational errors."""
+        return not self.errors
