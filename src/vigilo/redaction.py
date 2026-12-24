@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from urllib.parse import unquote_plus
 
 from vigilo.models import Finding
 
@@ -52,6 +53,13 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _DB_URL_CREDS_RE = re.compile(
     r"((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s]+:[^@\s]+(@[^/\s]+/[^?\s]+)"
 )
+_HTTP_URL_AUTH_RE = re.compile(r"(https?://)[^/@\s<>'\"]+@", re.IGNORECASE)
+_URL_PARAM_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")
+_SECRET_PARAM_KEYS = frozenset({
+    "token", "accesstoken", "refreshtoken", "authtoken", "idtoken", "apikey",
+    "clientsecret", "password", "passwd", "secret", "signature", "credential",
+    "authorization", "sessionid", "jwt", "cookie",
+})
 _PRIVATE_KEY_BLOCK_RE = re.compile(
     r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----"
     r".*?(?:-----END (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----|$)",
@@ -81,6 +89,18 @@ def redact_text(text: str) -> str:
 
     result = _PRIVATE_KEY_BLOCK_RE.sub(f"-----BEGIN {REDACTED} PRIVATE KEY-----", text)
     result = _DB_URL_CREDS_RE.sub(_redact_db_url, result)
+    result = _HTTP_URL_AUTH_RE.sub(lambda m: f"{m.group(1)}{REDACTED}@", result)
+    result = _URL_PARAM_RE.sub(
+        lambda m: (
+            f"{m.group(1)}{REDACTED}"
+            if (
+                unquote_plus(m.group(2)).lower().replace("_", "").replace("-", "")
+                in _SECRET_PARAM_KEYS
+            )
+            else m.group(0)
+        ),
+        result,
+    )
     for pattern_name, regex in COMMON_SECRET_PATTERNS:
         if pattern_name in (
             "Private Cryptographic Key",

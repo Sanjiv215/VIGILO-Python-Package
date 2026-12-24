@@ -135,3 +135,19 @@ def test_terminal_metadata_cannot_inject_display_controls():
     assert "FIXTURE\nID" not in report
     assert "read\nnoise" not in report
     assert "[REDACTED]" in report
+
+
+def test_http_url_credentials_and_token_parameters_are_private():
+    from vigilo.redaction import redact_text
+
+    raw = (
+        "https://fixture-user:fixture-password@example.test/"
+        "?accessToken=fixture-private&display=ok#refresh_token=fixture-refresh"
+    )
+    cleaned = redact_text(raw)
+    assert "fixture-user" not in cleaned
+    assert "fixture-password" not in cleaned
+    assert "fixture-private" not in cleaned
+    assert "fixture-refresh" not in cleaned
+    assert "display=ok" in cleaned
+    assert "example.test/" in cleaned
