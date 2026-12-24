@@ -226,7 +226,9 @@ def discover_files(
                         continue  # Cycle detected, skip
                     visited_dirs.add(key)
                     pruned_dirs.append(d)
-                except OSError:
+                except OSError as error:
+                    if on_error is not None:
+                        on_error(error)
                     continue
             dirs[:] = pruned_dirs
         else:

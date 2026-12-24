@@ -58,3 +58,24 @@ def test_real_directory_precedes_symlink_alias(tmp_path, monkeypatch):
 
     monkeypatch.setattr("vigilo.discovery.os.walk", alias_first_walk)
     assert discover_files(tmp_path, follow_symlinks=True) == [actual / "fixture.py"]
+
+
+def test_linked_directory_stat_errors_are_reported(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from vigilo.discovery import discover_files
+
+    child = tmp_path / "restricted"
+    child.mkdir()
+    original = Path.stat
+
+    def denied(self, *args, **kwargs):
+        if self == child and kwargs.get("follow_symlinks", True):
+            raise PermissionError(13, "fixture denied", str(child))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "stat", denied)
+    errors = []
+    discover_files(tmp_path, follow_symlinks=True, on_error=errors.append)
+    assert len(errors) == 1
+    assert errors[0].filename == str(child)
