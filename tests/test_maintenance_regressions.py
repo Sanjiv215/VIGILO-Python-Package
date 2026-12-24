@@ -111,3 +111,27 @@ def test_overlapping_target_aliases_are_deduplicated(tmp_path, monkeypatch):
     findings = scanner.scan()
     assert len(findings) == 1
     assert not scanner.incomplete
+
+
+def test_terminal_metadata_cannot_inject_display_controls():
+    from pathlib import Path
+
+    from vigilo.models import DetectorMeta, Finding, Location, ScanError, Severity
+    from vigilo.reporter import format_text_report
+
+    marker = "ghp_" + "F" * 36
+    meta = DetectorMeta(
+        id="FIXTURE\nID", name=f"Fixture {marker}", cwe=None,
+        description="", severity=Severity.HIGH, category="fixture\rCategory",
+    )
+    finding = Finding(
+        detector=meta, location=Location(Path("fixture.py"), 1, 0), message="fixture",
+        fix_hint="fixture", severity=Severity.HIGH, confidence="high\x1b[2J",
+    )
+    error = ScanError(Path("fixture.py"), "read\nnoise", "fixture", "rule\x1b[2J")
+    report = format_text_report([finding], use_color=False, errors=[error])
+    assert marker not in report
+    assert "\x1b" not in report
+    assert "FIXTURE\nID" not in report
+    assert "read\nnoise" not in report
+    assert "[REDACTED]" in report

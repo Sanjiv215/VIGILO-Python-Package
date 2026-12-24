@@ -62,10 +62,13 @@ def _format_text_errors(errors: Sequence[ScanError], use_color: bool) -> list[st
 
     lines = [f"  {err_color}⚠ Scan incomplete: {len(errors)} error(s) encountered{reset}"]
     for err in errors:
-        det = f" ({err.detector_id})" if err.detector_id else ""
+        det = (
+            f" ({sanitize_terminal_text(redact_text(err.detector_id))})" if err.detector_id else ""
+        )
         loc = sanitize_terminal_text(redact_text(str(err.file)))
         msg = sanitize_terminal_text(redact_text(err.message))
-        lines.append(f"  {dim}│{reset} {bold}{loc}{reset} [{err.stage}]{det}: {msg}")
+        stage = sanitize_terminal_text(redact_text(err.stage))
+        lines.append(f"  {dim}│{reset} {bold}{loc}{reset} [{stage}]{det}: {msg}")
     lines.append("")
     return lines
 
@@ -95,15 +98,19 @@ def format_text_report(
 
         sev_colored = f"{_severity_color(sev, use_color)}{sev.value.upper()}{reset}"
         loc_str = f"{bold}{sanitize_terminal_text(redact_text(str(finding.location)))}{reset}"
-        conf_str = f"{dim}[confidence: {finding.confidence}]{reset}"
+        confidence = sanitize_terminal_text(redact_text(finding.confidence))
+        conf_str = f"{dim}[confidence: {confidence}]{reset}"
         meta = finding.detector
+        rule_id = sanitize_terminal_text(redact_text(meta.id))
+        rule_name = sanitize_terminal_text(redact_text(meta.name))
+        category = sanitize_terminal_text(redact_text(meta.category.upper()))
 
         cwe_tag = f" (CWE-{meta.cwe})" if meta.cwe is not None else ""
-        cat_badge = f"{dim}[{meta.category.upper()}]{reset} " if meta.category != "security" else ""
+        cat_badge = f"{dim}[{category}]{reset} " if meta.category != "security" else ""
 
         header = (
             f"  {loc_str}  {sev_colored}  "
-            f"{cat_badge}{bold}{meta.id} {meta.name}{reset}{cwe_tag} {conf_str}"
+            f"{cat_badge}{bold}{rule_id} {rule_name}{reset}{cwe_tag} {conf_str}"
         )
         lines.append(header)
 
