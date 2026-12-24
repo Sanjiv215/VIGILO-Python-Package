@@ -214,7 +214,8 @@ def discover_files(
         # Prevent symlink directory loops when followlinks=True
         if follow_symlinks:
             pruned_dirs: list[str] = []
-            for d in dirs:
+            # Prefer the real location when a sibling symlink aliases a directory.
+            for d in sorted(dirs, key=lambda name: ((root_path / name).is_symlink(), name)):
                 dir_path = root_path / d
                 if should_exclude(dir_path, excludes, root=target_path):
                     continue

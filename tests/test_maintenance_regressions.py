@@ -37,3 +37,24 @@ def test_invalid_js_encoding_is_a_read_error(tmp_path):
     assert scanner.scan() == []
     assert scanner.incomplete
     assert scanner.errors[0].stage == "read"
+
+
+def test_real_directory_precedes_symlink_alias(tmp_path, monkeypatch):
+    import os
+
+    from vigilo.discovery import discover_files
+
+    actual = tmp_path / "real"
+    actual.mkdir()
+    (actual / "fixture.py").write_text("value = 1")
+    alias = tmp_path / "alias"
+    alias.symlink_to(actual, target_is_directory=True)
+    original_walk = os.walk
+
+    def alias_first_walk(*args, **kwargs):
+        for root, dirs, files in original_walk(*args, **kwargs):
+            dirs.sort()
+            yield root, dirs, files
+
+    monkeypatch.setattr("vigilo.discovery.os.walk", alias_first_walk)
+    assert discover_files(tmp_path, follow_symlinks=True) == [actual / "fixture.py"]
