@@ -68,8 +68,9 @@ class TestCLI(unittest.TestCase):
         finally:
             sys.stdout = old_stdout
 
-        # Should scan current working directory without crashing
-        self.assertIn(code, (0, 1))
+        # This checkout contains intentionally malformed syntax fixtures.
+        # They now produce an explicit incomplete scan rather than a clean result.
+        self.assertEqual(code, 2)
 
     def test_cli_json_format(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:

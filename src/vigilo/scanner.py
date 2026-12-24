@@ -117,10 +117,10 @@ class Scanner:
         tree, source, error = self.parse_python_file(file_path)
         if tree is None:
             if isinstance(error, SyntaxError):
+                self._record_error(file_path, "parse", "Invalid Python syntax")
                 for detector in self.py_detectors:
                     if isinstance(detector, SyntaxErrorDetector):
                         return [detector.check_syntax_error(error, file_path, source)]
-                self._record_error(file_path, "parse", "Invalid Python syntax")
             elif error is not None:
                 stage = "read" if str(error).startswith("Failed to read file") else "parse"
                 self._record_error(file_path, stage, str(error))
@@ -177,11 +177,11 @@ class Scanner:
         findings: list[Finding] = []
 
         # 2. Syntax / structural parse errors detected by Tree-Sitter
-        if tree.root_node.has_error and syntax_detector is None:
-            self._record_error(file_path, "parse", "Invalid JavaScript or TypeScript syntax")
-        if tree.root_node.has_error and syntax_detector is not None:
+        if tree.root_node.has_error:
             err_info = find_first_syntax_error(tree, raw_bytes)
             if err_info is not None:
+                self._record_error(file_path, "parse", "Invalid JavaScript or TypeScript syntax")
+            if err_info is not None and syntax_detector is not None:
                 err_line, err_col, err_txt = err_info
                 err_desc = (
                     f"unexpected or malformed syntax near '{err_txt}'"
