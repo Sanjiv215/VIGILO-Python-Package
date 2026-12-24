@@ -79,3 +79,21 @@ def test_linked_directory_stat_errors_are_reported(tmp_path, monkeypatch):
     discover_files(tmp_path, follow_symlinks=True, on_error=errors.append)
     assert len(errors) == 1
     assert errors[0].filename == str(child)
+
+
+def test_named_pipe_target_is_not_reported_clean(tmp_path, capsys):
+    import os
+
+    import pytest
+
+    from vigilo.cli import main
+    from vigilo.discovery import discover_files
+
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("named pipes unavailable")
+    pipe = tmp_path / "special.py"
+    os.mkfifo(pipe)
+    with pytest.raises(ValueError, match="regular file or directory"):
+        discover_files(pipe)
+    assert main(["scan", str(pipe), "--format", "json"]) == 2
+    assert "regular file or directory" in capsys.readouterr().err

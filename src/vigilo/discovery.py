@@ -191,6 +191,9 @@ def discover_files(
             return [target_path]
         return []
 
+    if not target_path.is_dir():
+        raise ValueError("Scan target must be a regular file or directory")
+
     discovered: list[Path] = []
     visited_dirs: set[tuple[int, int]] = set()
     root_resolved = target_path.resolve()
