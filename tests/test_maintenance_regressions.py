@@ -151,3 +151,15 @@ def test_http_url_credentials_and_token_parameters_are_private():
     assert "fixture-refresh" not in cleaned
     assert "display=ok" in cleaned
     assert "example.test/" in cleaned
+
+
+def test_invalid_category_config_fails_explicitly(tmp_path):
+    import pytest
+
+    from vigilo.scanner import ScanConfig, Scanner
+
+    for invalid in ([], ["typo"], ["security", "typo"]):
+        with pytest.raises(ValueError, match="categories"):
+            Scanner(ScanConfig(paths=[tmp_path], categories=invalid))
+    scanner = Scanner(ScanConfig(paths=[tmp_path], categories=["security"]))
+    assert scanner.py_detectors

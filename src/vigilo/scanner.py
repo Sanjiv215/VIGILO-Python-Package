@@ -41,6 +41,11 @@ class Scanner:
     """Orchestrates file discovery, multi-language AST parsing, and detector execution."""
 
     def __init__(self, config: ScanConfig) -> None:
+        if config.categories is not None and (
+            not config.categories
+            or any(cat not in ("security", "correctness") for cat in config.categories)
+        ):
+            raise ValueError("Scan categories must contain only security or correctness")
         self.config = config
 
         self.py_detectors: list[BaseDetector] = []
