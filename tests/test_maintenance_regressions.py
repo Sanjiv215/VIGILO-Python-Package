@@ -97,3 +97,17 @@ def test_named_pipe_target_is_not_reported_clean(tmp_path, capsys):
         discover_files(pipe)
     assert main(["scan", str(pipe), "--format", "json"]) == 2
     assert "regular file or directory" in capsys.readouterr().err
+
+
+def test_overlapping_target_aliases_are_deduplicated(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from vigilo.scanner import ScanConfig, Scanner
+
+    path = tmp_path / "fixture.py"
+    path.write_text("undefined_fixture_name\n")
+    monkeypatch.chdir(tmp_path)
+    scanner = Scanner(ScanConfig(paths=[Path("fixture.py"), path, tmp_path]))
+    findings = scanner.scan()
+    assert len(findings) == 1
+    assert not scanner.incomplete

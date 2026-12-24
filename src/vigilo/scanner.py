@@ -254,7 +254,7 @@ class Scanner:
             Sorted and filtered list of findings.
         """
         self.errors = []
-        all_files: set[Path] = set()
+        all_files: dict[Path, Path] = {}
         for target in self.config.paths:
 
             def record_discovery_error(error: OSError, root: Path = Path(target)) -> None:
@@ -270,10 +270,16 @@ class Scanner:
                 follow_symlinks=self.config.follow_symlinks,
                 on_error=record_discovery_error,
             )
-            all_files.update(discovered)
+            for file_path in discovered:
+                try:
+                    identity = file_path.resolve()
+                except (OSError, RuntimeError) as error:
+                    self._record_error(file_path, "read", str(error))
+                    continue
+                all_files.setdefault(identity, file_path)
 
         all_findings: list[Finding] = []
-        for file_path in sorted(all_files):
+        for file_path in sorted(all_files.values()):
             findings = self.scan_file(file_path)
             all_findings.extend(findings)
 
