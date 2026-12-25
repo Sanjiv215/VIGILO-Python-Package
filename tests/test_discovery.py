@@ -10,6 +10,15 @@ from vigilo.discovery import discover_files, should_exclude
 
 
 class TestDiscovery(unittest.TestCase):
+    def test_absolute_exclusions_tolerate_symlink_loops(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            link = Path(root) / "loop.py"
+            try:
+                link.symlink_to(link)
+            except (OSError, NotImplementedError):
+                self.skipTest("symlinks unavailable")
+            self.assertFalse(should_exclude(link, [str(Path(root) / "other.py")]))
+
     def test_file_metadata_error_reaches_discovery_callback(self) -> None:
         with tempfile.TemporaryDirectory() as root:
             parent = Path(root)

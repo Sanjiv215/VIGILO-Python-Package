@@ -121,7 +121,7 @@ def should_exclude(
             if resolved_posix is None:
                 try:
                     resolved_posix = path.resolve().as_posix()
-                except OSError:
+                except (OSError, RuntimeError):
                     resolved_posix = abs_posix
             candidates = (abs_posix, resolved_posix)
             if any(
