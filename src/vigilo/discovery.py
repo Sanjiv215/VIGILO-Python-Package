@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fnmatch
 import os
+import stat
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
@@ -254,9 +255,11 @@ def discover_files(
                 if not should_exclude(file_path, excludes, root=target_path):
                     try:
                         # Ensure it is a regular file (not a fifo/device)
-                        if file_path.is_file():
+                        if stat.S_ISREG(file_path.stat().st_mode):
                             discovered.append(file_path)
-                    except OSError:
+                    except OSError as error:
+                        if on_error is not None:
+                            on_error(error)
                         continue
 
     return sorted(discovered)

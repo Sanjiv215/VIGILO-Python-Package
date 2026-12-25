@@ -1,13 +1,35 @@
 """Unit tests for file discovery and exclusion logic."""
 
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vigilo.discovery import discover_files, should_exclude
 
 
 class TestDiscovery(unittest.TestCase):
+    def test_file_metadata_error_reaches_discovery_callback(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            parent = Path(root)
+            file = parent / "fixture.py"
+            file.write_text("x = 1")
+            original_stat = Path.stat
+
+            def stat_fixture(path: Path, *, follow_symlinks: bool = True) -> os.stat_result:
+                if path == file and follow_symlinks:
+                    raise PermissionError(13, "denied", str(file))
+                return original_stat(path, follow_symlinks=follow_symlinks)
+
+            errors: list[OSError] = []
+            with patch.object(Path, "stat", stat_fixture):
+                self.assertEqual(
+                    discover_files(parent, follow_symlinks=True, on_error=errors.append), []
+                )
+            self.assertEqual(len(errors), 1)
+            self.assertEqual(errors[0].filename, str(file))
+
     def test_should_exclude(self) -> None:
         self.assertTrue(should_exclude(Path(".git/config"), [".git"]))
         self.assertTrue(
