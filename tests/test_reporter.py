@@ -4,11 +4,31 @@ import json
 import unittest
 from pathlib import Path
 
-from vigilo.models import DetectorMeta, Finding, Location, Severity
+from vigilo.models import DetectorMeta, Finding, Location, ScanError, Severity
 from vigilo.reporter import format_json_report, format_report, format_text_report
 
 
 class TestReporter(unittest.TestCase):
+    def test_json_report_redacts_untrusted_metadata(self) -> None:
+        marker = "ghp_" + "Z" * 36
+        meta = DetectorMeta(
+            id=marker, name=marker, cwe=None, description="", severity=Severity.HIGH
+        )
+        finding = Finding(
+            detector=meta,
+            location=Location(Path("fixture.py"), 1, 1),
+            message="fixture",
+            fix_hint="fixture",
+            severity=Severity.HIGH,
+            confidence=marker,
+            category=marker,
+            language=marker,
+        )
+        error = ScanError(Path("fixture.py"), marker, "read failed", marker)
+        data = format_json_report([finding], errors=[error])
+        self.assertNotIn(marker, data)
+        self.assertIn("[REDACTED]", data)
+
     def setUp(self) -> None:
         self.meta = DetectorMeta(
             id="VIGILO-001",

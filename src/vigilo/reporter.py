@@ -162,13 +162,13 @@ def format_json_report(
         "complete": not errors,
         "findings": [
             {
-                "id": f.detector.id,
-                "name": f.detector.name,
+                "id": redact_text(f.detector.id),
+                "name": redact_text(f.detector.name),
                 "cwe": f.detector.cwe,
-                "category": f.category,
-                "language": f.language,
+                "category": redact_text(f.category),
+                "language": redact_text(f.language),
                 "severity": f.severity.value,
-                "confidence": f.confidence,
+                "confidence": redact_text(f.confidence),
                 "message": redact_text(f.message),
                 "fix_hint": redact_text(f.fix_hint),
                 "location": {
@@ -185,8 +185,8 @@ def format_json_report(
         "errors": [
             {
                 "file": redact_text(str(e.file)),
-                "stage": e.stage,
-                "detector_id": e.detector_id,
+                "stage": redact_text(e.stage),
+                "detector_id": redact_text(e.detector_id) if e.detector_id else None,
                 "message": sanitize_terminal_text(redact_text(e.message)),
             }
             for e in errors
