@@ -67,7 +67,10 @@ def parse_js_ts(
     """
     if isinstance(source, str):
         source_str = source
-        source_bytes = source.encode("utf-8")
+        try:
+            source_bytes = source.encode("utf-8")
+        except UnicodeEncodeError:
+            return None, "", b"", "Invalid UTF-8 source encoding"
     else:
         source_bytes = source
         try:

@@ -254,3 +254,12 @@ class TestJSScannerIntegration:
         assert broken_findings[0].detector.id == "VIGILO-C01"
         assert broken_findings[0].location.line >= 1
         gc.collect()
+
+
+def test_parser_rejects_unencodable_unicode_input() -> None:
+    malformed = "let value = '" + chr(0xD800) + "';"
+    tree, text, raw, error = parse_js_ts(malformed, Path("fixture.js"))
+    assert tree is None
+    assert text == ""
+    assert raw == b""
+    assert error == "Invalid UTF-8 source encoding"
