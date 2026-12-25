@@ -54,6 +54,11 @@ class Scanner:
         self.js_detectors: list[BaseJSDetector] = []
 
         if config.detectors is not None:
+            if not config.detectors or not all(
+                isinstance(cls, type) and issubclass(cls, (BaseDetector, BaseJSDetector))
+                for cls in config.detectors
+            ):
+                raise ValueError("Scan detectors must contain supported detector classes")
             for cls in config.detectors:
                 if issubclass(cls, BaseJSDetector):
                     self.js_detectors.append(cls())
