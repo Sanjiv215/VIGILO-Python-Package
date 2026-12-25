@@ -18,6 +18,7 @@ Runs across **Linux**, **macOS**, and **Windows** — either via `pip` or as a s
 | **Python** | **Stable** | `.py` | Native Python AST + Data Flow |
 | **JavaScript** | **New in v0.3.0** | `.js`, `.mjs`, `.cjs`, `.jsx` | Tree-Sitter (`tree-sitter-javascript`) |
 | **TypeScript / React** | **New in v0.3.0** | `.ts`, `.tsx` | Tree-Sitter (`tree-sitter-typescript`) |
+| **Configuration secrets** | Security scans | `.env`, `.env.*`, `.json`, `.yaml`, `.yml`, `.toml` | Text-based secret detection (not full config validation) |
 
 > See [ROADMAP.md](https://github.com/Sanjiv215/VIGILO-Python-Package/blob/main/ROADMAP.md) for planned languages (Java, HTML, CSS).
 
@@ -152,6 +153,9 @@ for finding in findings:
 | **`VIGILO-003`** | CWE-94 | Code Injection | `HIGH` | `eval()`, `exec()`, `compile()` |
 | **`VIGILO-004`** | CWE-502 | Unsafe Deserialization | `HIGH` | `pickle.loads()`, `yaml.load()`, `marshal.loads()` |
 | **`VIGILO-005`** | CWE-22 | Path Traversal | `HIGH` | `open()`, `send_file()`, `FileResponse()`, `Path.read_*()`, `serve()`, `wrap_file()` |
+| **`VIGILO-006`** | CWE-798 | Hardcoded Secrets & Credentials | `HIGH` | Python literals and supported configuration files |
+
+Configuration files are scanned for potential hardcoded credentials when this rule is enabled. This does not validate configuration schemas or perform external secret verification.
 
 ### JavaScript / TypeScript / React Security Detectors (New in v0.3.0)
 
