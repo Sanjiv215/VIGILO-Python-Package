@@ -6,6 +6,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import NoReturn
 
 from vigilo import __version__
 from vigilo.discovery import DEFAULT_EXCLUDES
@@ -15,9 +16,16 @@ from vigilo.reporter import format_report, sanitize_terminal_text
 from vigilo.scanner import ScanConfig, Scanner
 
 
+class _SafeArgumentParser(argparse.ArgumentParser):
+    """Redact and sanitize user-provided arguments before reporting errors."""
+
+    def error(self, message: str) -> NoReturn:
+        super().error(sanitize_terminal_text(redact_text(message)))
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Construct the command-line argument parser."""
-    parser = argparse.ArgumentParser(
+    parser = _SafeArgumentParser(
         prog="vigilo",
         description=(
             "Vigilo — Fast static security and correctness scanner for Python, "

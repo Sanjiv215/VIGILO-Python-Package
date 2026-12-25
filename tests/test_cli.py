@@ -11,6 +11,20 @@ from vigilo.cli import main
 
 
 class TestCLI(unittest.TestCase):
+    def test_argparse_error_redacts_sensitive_arguments(self) -> None:
+        marker = "ghp_" + "Z" * 36
+        stderr_capture = io.StringIO()
+        old_stderr = sys.stderr
+        try:
+            sys.stderr = stderr_capture
+            code = main(["scan", "--mode", marker + "\x1b[2J"])
+        finally:
+            sys.stderr = old_stderr
+        self.assertEqual(code, 2)
+        self.assertNotIn(marker, stderr_capture.getvalue())
+        self.assertNotIn("\x1b", stderr_capture.getvalue())
+        self.assertIn("[REDACTED]", stderr_capture.getvalue())
+
     def test_cli_clean_exit_code_zero(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp_path = Path(tmpdir)
