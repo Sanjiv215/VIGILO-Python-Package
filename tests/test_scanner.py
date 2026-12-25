@@ -37,6 +37,10 @@ class DummyDetector(BaseDetector):
 
 
 class TestScanner(unittest.TestCase):
+    def test_empty_scan_paths_are_rejected(self) -> None:
+        with self.assertRaisesRegex(ValueError, "at least one target"):
+            Scanner(ScanConfig(paths=[]))
+
     def test_parse_valid_and_invalid_file(self) -> None:
         with tempfile.NamedTemporaryFile(suffix=".py", mode="w", delete=False) as tmp:
             tmp.write("x = 1\n")

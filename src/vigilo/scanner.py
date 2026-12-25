@@ -41,6 +41,8 @@ class Scanner:
     """Orchestrates file discovery, multi-language AST parsing, and detector execution."""
 
     def __init__(self, config: ScanConfig) -> None:
+        if not config.paths:
+            raise ValueError("Scan paths must contain at least one target")
         if config.categories is not None and (
             not config.categories
             or any(cat not in ("security", "correctness") for cat in config.categories)
