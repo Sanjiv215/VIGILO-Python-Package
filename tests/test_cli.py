@@ -5,12 +5,24 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from vigilo import scan
 from vigilo.cli import main
 
 
 class TestCLI(unittest.TestCase):
+    def test_target_permission_error_returns_execution_status(self) -> None:
+        stderr_capture = io.StringIO()
+        old_stderr = sys.stderr
+        try:
+            sys.stderr = stderr_capture
+            with patch.object(Path, "exists", side_effect=PermissionError("denied")):
+                self.assertEqual(main(["scan", "fixture.py"]), 2)
+        finally:
+            sys.stderr = old_stderr
+        self.assertIn("Cannot inspect scan target", stderr_capture.getvalue())
+
     def test_argparse_error_redacts_sensitive_arguments(self) -> None:
         marker = "ghp_" + "Z" * 36
         stderr_capture = io.StringIO()

@@ -138,7 +138,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     target_str = getattr(args, "target", ".")
     target_path = Path(target_str)
-    if not target_path.exists():
+    try:
+        target_exists = target_path.exists()
+    except OSError as error:
+        safe_error = sanitize_terminal_text(redact_text(str(error)))
+        sys.stderr.write(f"Error: Cannot inspect scan target: {safe_error}\n")
+        return 2
+    if not target_exists:
         safe_target = sanitize_terminal_text(redact_text(target_str))
         sys.stderr.write(f"Error: Target path does not exist: {safe_target}\n")
         return 2
