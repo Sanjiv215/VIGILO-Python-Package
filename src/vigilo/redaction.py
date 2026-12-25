@@ -42,7 +42,7 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     (
         "Database Connection String with Credentials",
         re.compile(
-            r"(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://[^:\s]+:[^@\s]+@[^/\s]+/[^?\s]+"
+            r"""(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://[^:\s/@<>\'"]+:[^@\s/<>\'"]+@[^/?#\s<>\'"]+"""
         ),
     ),
     ("OpenAI API Key", re.compile(r"sk-[a-zA-Z0-9]{32,}")),
@@ -51,7 +51,7 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 _DB_URL_CREDS_RE = re.compile(
-    r"((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s]+:[^@\s]+(@[^/\s]+/[^?\s]+)"
+    r"""((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s/@<>\'"]+:[^@\s/<>\'"]+(@[^/?#\s<>\'"]+)"""
 )
 _HTTP_URL_AUTH_RE = re.compile(r"(https?://)[^/@\s<>'\"]+@", re.IGNORECASE)
 _URL_PARAM_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")

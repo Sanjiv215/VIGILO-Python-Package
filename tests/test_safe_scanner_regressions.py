@@ -140,3 +140,20 @@ def test_directory_walk_error_prevents_false_clean_result(
     assert scanner.scan() == []
     assert scanner.incomplete
     assert scanner.errors[0].file == tmp_path / "blocked"
+
+
+def test_database_urls_without_path_redact_credentials() -> None:
+    from vigilo.redaction import COMMON_SECRET_PATTERNS, redact_text
+
+    db_pattern = next(
+        regex
+        for name, regex in COMMON_SECRET_PATTERNS
+        if name == "Database Connection String with Credentials"
+    )
+    for suffix in ("", "?tls=true", "/db?tls=true"):
+        raw = "redis://fixture-user:fixture-pass@example.test:6379" + suffix
+        assert db_pattern.search(raw) is not None
+        cleaned = redact_text(raw)
+        assert "fixture-user" not in cleaned
+        assert "fixture-pass" not in cleaned
+        assert "example.test:6379" + suffix in cleaned
