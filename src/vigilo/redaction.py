@@ -53,7 +53,7 @@ COMMON_SECRET_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 _DB_URL_CREDS_RE = re.compile(
     r"""((?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis)://)[^:\s/@<>\'"]+:[^@\s/<>\'"]+(@[^/?#\s<>\'"]+)"""
 )
-_HTTP_URL_AUTH_RE = re.compile(r"(https?://)[^/@\s<>'\"]+@", re.IGNORECASE)
+_HTTP_URL_AUTH_RE = re.compile(r"(https?://)[^/@?#\s<>'\"]+@", re.IGNORECASE)
 _URL_PARAM_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")
 _SECRET_PARAM_KEYS = frozenset(
     {
