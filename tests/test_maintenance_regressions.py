@@ -1,7 +1,14 @@
 """Offline regression tests for maintenance fixes."""
 
+import os
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
 
-def test_full_scan_syntax_error_marks_coverage_incomplete(tmp_path):
+import pytest
+
+
+def test_full_scan_syntax_error_marks_coverage_incomplete(tmp_path: Path) -> None:
     from vigilo.models import Severity
     from vigilo.scanner import ScanConfig, Scanner
 
@@ -21,7 +28,7 @@ def test_full_scan_syntax_error_marks_coverage_incomplete(tmp_path):
     assert not security_only.incomplete
 
 
-def test_invalid_js_encoding_is_a_read_error(tmp_path):
+def test_invalid_js_encoding_is_a_read_error(tmp_path: Path) -> None:
     from vigilo.parsers.js_parser import parse_js_ts
     from vigilo.scanner import ScanConfig, Scanner
 
@@ -39,7 +46,9 @@ def test_invalid_js_encoding_is_a_read_error(tmp_path):
     assert scanner.errors[0].stage == "read"
 
 
-def test_real_directory_precedes_symlink_alias(tmp_path, monkeypatch):
+def test_real_directory_precedes_symlink_alias(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     import os
 
     from vigilo.discovery import discover_files
@@ -51,7 +60,7 @@ def test_real_directory_precedes_symlink_alias(tmp_path, monkeypatch):
     alias.symlink_to(actual, target_is_directory=True)
     original_walk = os.walk
 
-    def alias_first_walk(*args, **kwargs):
+    def alias_first_walk(*args: Any, **kwargs: Any) -> Iterator[tuple[str, list[str], list[str]]]:
         for root, dirs, files in original_walk(*args, **kwargs):
             dirs.sort()
             yield root, dirs, files
@@ -60,7 +69,9 @@ def test_real_directory_precedes_symlink_alias(tmp_path, monkeypatch):
     assert discover_files(tmp_path, follow_symlinks=True) == [actual / "fixture.py"]
 
 
-def test_linked_directory_stat_errors_are_reported(tmp_path, monkeypatch):
+def test_linked_directory_stat_errors_are_reported(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from pathlib import Path
 
     from vigilo.discovery import discover_files
@@ -69,19 +80,21 @@ def test_linked_directory_stat_errors_are_reported(tmp_path, monkeypatch):
     child.mkdir()
     original = Path.stat
 
-    def denied(self, *args, **kwargs):
+    def denied(self: Path, *args: Any, **kwargs: Any) -> os.stat_result:
         if self == child and kwargs.get("follow_symlinks", True):
             raise PermissionError(13, "fixture denied", str(child))
         return original(self, *args, **kwargs)
 
     monkeypatch.setattr(Path, "stat", denied)
-    errors = []
+    errors: list[OSError] = []
     discover_files(tmp_path, follow_symlinks=True, on_error=errors.append)
     assert len(errors) == 1
     assert errors[0].filename == str(child)
 
 
-def test_named_pipe_target_is_not_reported_clean(tmp_path, capsys):
+def test_named_pipe_target_is_not_reported_clean(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     import os
 
     import pytest
@@ -99,7 +112,9 @@ def test_named_pipe_target_is_not_reported_clean(tmp_path, capsys):
     assert "regular file or directory" in capsys.readouterr().err
 
 
-def test_overlapping_target_aliases_are_deduplicated(tmp_path, monkeypatch):
+def test_overlapping_target_aliases_are_deduplicated(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from pathlib import Path
 
     from vigilo.scanner import ScanConfig, Scanner
@@ -113,7 +128,7 @@ def test_overlapping_target_aliases_are_deduplicated(tmp_path, monkeypatch):
     assert not scanner.incomplete
 
 
-def test_terminal_metadata_cannot_inject_display_controls():
+def test_terminal_metadata_cannot_inject_display_controls() -> None:
     from pathlib import Path
 
     from vigilo.models import DetectorMeta, Finding, Location, ScanError, Severity
@@ -121,12 +136,20 @@ def test_terminal_metadata_cannot_inject_display_controls():
 
     marker = "ghp_" + "F" * 36
     meta = DetectorMeta(
-        id="FIXTURE\nID", name=f"Fixture {marker}", cwe=None,
-        description="", severity=Severity.HIGH, category="fixture\rCategory",
+        id="FIXTURE\nID",
+        name=f"Fixture {marker}",
+        cwe=None,
+        description="",
+        severity=Severity.HIGH,
+        category="fixture\rCategory",
     )
     finding = Finding(
-        detector=meta, location=Location(Path("fixture.py"), 1, 0), message="fixture",
-        fix_hint="fixture", severity=Severity.HIGH, confidence="high\x1b[2J",
+        detector=meta,
+        location=Location(Path("fixture.py"), 1, 0),
+        message="fixture",
+        fix_hint="fixture",
+        severity=Severity.HIGH,
+        confidence="high\x1b[2J",
     )
     error = ScanError(Path("fixture.py"), "read\nnoise", "fixture", "rule\x1b[2J")
     report = format_text_report([finding], use_color=False, errors=[error])
@@ -137,7 +160,7 @@ def test_terminal_metadata_cannot_inject_display_controls():
     assert "[REDACTED]" in report
 
 
-def test_http_url_credentials_and_token_parameters_are_private():
+def test_http_url_credentials_and_token_parameters_are_private() -> None:
     from vigilo.redaction import redact_text
 
     raw = (
@@ -153,7 +176,7 @@ def test_http_url_credentials_and_token_parameters_are_private():
     assert "example.test/" in cleaned
 
 
-def test_invalid_category_config_fails_explicitly(tmp_path):
+def test_invalid_category_config_fails_explicitly(tmp_path: Path) -> None:
     import pytest
 
     from vigilo.scanner import ScanConfig, Scanner
@@ -165,7 +188,7 @@ def test_invalid_category_config_fails_explicitly(tmp_path):
     assert scanner.py_detectors
 
 
-def test_structured_api_result_preserves_findings_and_errors(tmp_path):
+def test_structured_api_result_preserves_findings_and_errors(tmp_path: Path) -> None:
     import vigilo
 
     broken = tmp_path / "broken.py"

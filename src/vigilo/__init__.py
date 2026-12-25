@@ -31,7 +31,11 @@ def scan(
         List of Finding objects discovered during scan.
     """
     return scan_with_result(
-        path, min_severity, exclude_patterns, include_correctness, categories,
+        path,
+        min_severity,
+        exclude_patterns,
+        include_correctness,
+        categories,
     ).findings
 
 

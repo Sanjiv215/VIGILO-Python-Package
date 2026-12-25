@@ -55,11 +55,26 @@ _DB_URL_CREDS_RE = re.compile(
 )
 _HTTP_URL_AUTH_RE = re.compile(r"(https?://)[^/@\s<>'\"]+@", re.IGNORECASE)
 _URL_PARAM_RE = re.compile(r"""([?&#]([A-Za-z0-9_%+.-]+)=)([^&\s'"#]+)""")
-_SECRET_PARAM_KEYS = frozenset({
-    "token", "accesstoken", "refreshtoken", "authtoken", "idtoken", "apikey",
-    "clientsecret", "password", "passwd", "secret", "signature", "credential",
-    "authorization", "sessionid", "jwt", "cookie",
-})
+_SECRET_PARAM_KEYS = frozenset(
+    {
+        "token",
+        "accesstoken",
+        "refreshtoken",
+        "authtoken",
+        "idtoken",
+        "apikey",
+        "clientsecret",
+        "password",
+        "passwd",
+        "secret",
+        "signature",
+        "credential",
+        "authorization",
+        "sessionid",
+        "jwt",
+        "cookie",
+    }
+)
 _PRIVATE_KEY_BLOCK_RE = re.compile(
     r"-----BEGIN (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----"
     r".*?(?:-----END (?:(?:RSA|EC|OPENSSH|DSA|PGP|ENCRYPTED) )?PRIVATE KEY-----|$)",
