@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import tokenize
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -114,7 +115,12 @@ class Scanner:
             return None, "", f"Failed to read file: {e}"
 
         try:
-            tree = ast.parse(source, filename=str(file_path))
+            # Parsing alone accepts scope-invalid constructs (e.g. return outside a function).
+            # Compile the AST without running it to validate the full Python syntax.
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", SyntaxWarning)
+                tree = ast.parse(source, filename=str(file_path))
+                compile(tree, str(file_path), "exec", dont_inherit=True)
             return tree, source, None
         except SyntaxError as e:
             return None, source, e
