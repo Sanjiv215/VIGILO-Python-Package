@@ -22,6 +22,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Run the advisory tool under Python 3.12, independently of the tested Python.
+      - name: Set up isolated audit Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install isolated dependency auditor
+        shell: bash
+        env:
+          VIGILO_AUDIT_VENV: ${{ runner.temp }}/vigilo-dependency-audit
+        run: |
+          python -m venv "$VIGILO_AUDIT_VENV"
+          python -m pip --python "$VIGILO_AUDIT_VENV" install --upgrade pip setuptools wheel
+          python -m pip --python "$VIGILO_AUDIT_VENV" install ".[audit]"
+
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
         with:
@@ -45,7 +60,9 @@ jobs:
         run: bandit -r src/vigilo/ -s B112
 
       - name: Dependency vulnerability audit with pip-audit
-        run: pip-audit --local
+        env:
+          VIGILO_AUDIT_VENV: ${{ runner.temp }}/vigilo-dependency-audit
+        run: python .github/scripts/audit_dependencies.py
 
       - name: Run test suite with pytest
         run: pytest -v --strict-markers

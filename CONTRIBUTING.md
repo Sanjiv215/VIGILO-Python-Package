@@ -40,10 +40,17 @@ ruff format --check .
 # Run static type checker
 mypy --strict src tests
 
-# Run security and dependency checks
+# Run the source security check
 bandit -r src/vigilo/ -s B112
-pip-audit --local
 ```
+
+For dependency auditing, use a separate Python 3.12 virtual environment for the
+auditor so it does not add incompatible tooling dependencies to the Python 3.10
+test environment. Install the audit extra in that environment, set
+`VIGILO_AUDIT_VENV` to its path, and run
+`python .github/scripts/audit_dependencies.py` using the project's active
+Python interpreter. The script audits both environments' actual installed
+packages, with any reported vulnerability failing the check.
 
 ---
 
