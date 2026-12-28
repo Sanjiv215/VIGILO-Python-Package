@@ -61,7 +61,14 @@ sha256sum -c --ignore-missing SHA256SUMS.txt
 shasum -a 256 -c --ignore-missing SHA256SUMS.txt
 ```
 
-Look for `OK` beside the binary you downloaded. If verification fails, do not run that copy; download it again from the same release and recheck it.
+On Windows, open PowerShell in the download directory and display the executable's hash and its expected release checksum:
+
+```powershell
+(Get-FileHash -LiteralPath .\vigilo-windows-x86_64.exe -Algorithm SHA256).Hash
+Select-String -LiteralPath .\SHA256SUMS.txt -Pattern 'vigilo-windows-x86_64.exe' -SimpleMatch
+```
+
+On Linux or macOS, look for `OK` beside the binary you downloaded. On Windows, compare the full 64-character hash with the hash on the matching checksum line (letter case does not matter). If there is no unique matching line or verification fails, do not run that copy; download both files again from the same release and recheck them.
 
 > **Note on Antivirus Alerts:** Standalone executables are bundled with PyInstaller. Some heuristic antivirus engines or Windows SmartScreen may occasionally flag newly published PyInstaller binaries as unfamiliar. Packing can cause false positives, but an alert can also indicate a real problem. Do not disable antivirus protection or bypass an unexpected warning. A matching SHA256 checksum checks that the binary matches the downloaded release checksum; it does not establish that the binary is safe. If in doubt, stop and report the warning privately using the [security policy](SECURITY.md), or install from the trusted PyPI package after reviewing its provenance.
 
