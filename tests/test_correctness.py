@@ -173,7 +173,7 @@ def safe_task():
                 sys.stdout = old_stdout
 
             self.assertEqual(code_sec, 0)
-            clean_msg = "No security vulnerabilities or correctness issues found"
+            clean_msg = "No findings recorded for this scan"
             self.assertIn(clean_msg, out_sec.getvalue())
 
     def test_contextlib_closing_not_flagged(self) -> None:

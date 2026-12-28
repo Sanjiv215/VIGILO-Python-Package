@@ -154,7 +154,7 @@ class TestScanner(unittest.TestCase):
 
             text_out = format_text_report(findings, use_color=False, errors=scanner.errors)
             self.assertIn("Scan incomplete", text_out)
-            self.assertNotIn("No security vulnerabilities or correctness issues found", text_out)
+            self.assertNotIn("No findings recorded for this scan", text_out)
 
             json_out = format_json_report(findings, errors=scanner.errors)
             import json

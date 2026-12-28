@@ -51,7 +51,7 @@ class TestCLI(unittest.TestCase):
                 sys.stdout = old_stdout
 
             self.assertEqual(code, 0)
-            self.assertIn("No security vulnerabilities or correctness issues found", out.getvalue())
+            self.assertIn("No findings recorded for this scan", out.getvalue())
 
     def test_cli_vulnerability_exit_code_one(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
