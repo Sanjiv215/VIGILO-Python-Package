@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- Reject unsupported report format names in the Python formatter instead of silently producing text; supported names remain case-insensitive.
 - Clarify the human-readable empty scan message so it does not imply coverage outside the selected scan mode, and correct singular/plural counts. JSON fields are unchanged.
 
 ---

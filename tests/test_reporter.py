@@ -92,6 +92,19 @@ class TestReporter(unittest.TestCase):
         self.assertIn("app.py:10:4", text_out)
         self.assertTrue(json_out.startswith("{"))
 
+    def test_format_report_rejects_unknown_formats(self) -> None:
+        for output_format in ("", "yaml", "josn"):
+            with self.subTest(output_format=output_format):
+                with self.assertRaisesRegex(ValueError, "Unsupported report format"):
+                    format_report([], output_format=output_format)
+
+    def test_format_report_preserves_case_insensitive_dispatch(self) -> None:
+        self.assertEqual(format_report([], "JSON"), format_json_report([]))
+        self.assertEqual(
+            format_report([], "TEXT", use_color=False),
+            format_text_report([], use_color=False),
+        )
+
     def test_terminal_escape_injection_sanitized(self) -> None:
         malicious_finding = Finding(
             detector=self.meta,

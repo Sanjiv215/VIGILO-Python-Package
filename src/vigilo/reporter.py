@@ -214,7 +214,10 @@ def format_report(
     use_color: bool = True,
     errors: Sequence[ScanError] = (),
 ) -> str:
-    """Format findings according to specified format."""
-    if output_format.lower() == "json":
+    """Format findings as text or JSON, rejecting unsupported formats."""
+    normalized = output_format.lower()
+    if normalized == "json":
         return format_json_report(findings, errors=errors)
-    return format_text_report(findings, use_color=use_color, errors=errors)
+    if normalized == "text":
+        return format_text_report(findings, use_color=use_color, errors=errors)
+    raise ValueError("Unsupported report format; expected text or json.")
