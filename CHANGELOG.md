@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Fixed
+- Clarify the human-readable empty scan message so it does not imply coverage outside the selected scan mode, and correct singular/plural counts. JSON fields are unchanged.
+
+---
+
 ## [0.3.5] - 2026-12-22
 
 ### Security

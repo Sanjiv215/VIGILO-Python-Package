@@ -60,7 +60,8 @@ def _format_text_errors(errors: Sequence[ScanError], use_color: bool) -> list[st
     bold = BOLD if use_color else ""
     err_color = f"{BOLD}{YELLOW}" if use_color else ""
 
-    lines = [f"  {err_color}⚠ Scan incomplete: {len(errors)} error(s) encountered{reset}"]
+    error_label = "error" if len(errors) == 1 else "errors"
+    lines = [f"  {err_color}⚠ Scan incomplete: {len(errors)} {error_label} encountered{reset}"]
     for err in errors:
         det = (
             f" ({sanitize_terminal_text(redact_text(err.detector_id))})" if err.detector_id else ""
@@ -81,7 +82,7 @@ def format_text_report(
     """Format findings as human-readable CLI text output."""
     if not findings and not errors:
         prefix = f"{BOLD}{GREEN}✓{RESET} " if use_color else "✓ "
-        return f"\n{prefix}No security vulnerabilities or correctness issues found.\n"
+        return f"\n{prefix}No findings recorded for this scan.\n"
 
     lines: list[str] = [""]
     counts = {"high": 0, "medium": 0, "low": 0}
@@ -142,7 +143,10 @@ def format_text_report(
         else:
             breakdown = f"({counts['high']} high, {counts['medium']} medium, {counts['low']} low)"
 
-        label = "issues" if corr > 0 else "vulnerabilities"
+        if corr > 0:
+            label = "issue" if total == 1 else "issues"
+        else:
+            label = "vulnerability" if total == 1 else "vulnerabilities"
         summary = f"  {sum_color}✖ {total} {label} found{reset} {breakdown}\n"
         lines.append(summary)
 

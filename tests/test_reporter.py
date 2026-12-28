@@ -49,7 +49,7 @@ class TestReporter(unittest.TestCase):
 
     def test_text_report_clean(self) -> None:
         report = format_text_report([], use_color=False)
-        self.assertIn("No security vulnerabilities or correctness issues found", report)
+        self.assertIn("No findings recorded for this scan", report)
 
     def test_text_report_with_finding(self) -> None:
         report = format_text_report([self.finding], use_color=False)
@@ -57,7 +57,19 @@ class TestReporter(unittest.TestCase):
         self.assertIn("HIGH", report)
         self.assertIn("VIGILO-001 SQL Injection (CWE-89)", report)
         self.assertIn("Fix: Use parameterized query", report)
-        self.assertIn("1 vulnerabilities found (1 high, 0 medium, 0 low)", report)
+        self.assertIn("1 vulnerability found (1 high, 0 medium, 0 low)", report)
+
+    def test_text_report_incomplete_does_not_claim_clean_result(self) -> None:
+        error = ScanError(Path("fixture.py"), "read", "fixture error")
+        report = format_text_report([], use_color=False, errors=[error])
+        self.assertIn("1 error encountered", report)
+        self.assertNotIn("No findings recorded", report)
+        report = format_text_report([], use_color=False, errors=[error, error])
+        self.assertIn("2 errors encountered", report)
+
+    def test_text_report_plural_findings(self) -> None:
+        report = format_text_report([self.finding, self.finding], use_color=False)
+        self.assertIn("2 vulnerabilities found", report)
 
     def test_json_report(self) -> None:
         report = format_json_report([self.finding])
