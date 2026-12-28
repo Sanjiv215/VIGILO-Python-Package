@@ -1,7 +1,7 @@
 """Offline regression tests for maintenance fixes."""
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -102,10 +102,13 @@ def test_named_pipe_target_is_not_reported_clean(
     from vigilo.cli import main
     from vigilo.discovery import discover_files
 
-    if not hasattr(os, "mkfifo"):
+    # mkfifo is intentionally absent from Windows' os module and type stubs.
+    mkfifo: Callable[[Path], None] | None = getattr(os, "mkfifo", None)
+    if mkfifo is None:
         pytest.skip("named pipes unavailable")
+        return
     pipe = tmp_path / "special.py"
-    os.mkfifo(pipe)
+    mkfifo(pipe)
     with pytest.raises(ValueError, match="regular file or directory"):
         discover_files(pipe)
     assert main(["scan", str(pipe), "--format", "json"]) == 2

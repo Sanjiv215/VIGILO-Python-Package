@@ -100,6 +100,13 @@ class ScopeVisitor(ast.NodeVisitor):
         self.undefined_nodes: list[tuple[ast.Name, str, bool]] = []
         self.star_import_active = False
         self._in_function = 0
+        self.postponed_annotations = tree is not None and any(
+            isinstance(stmt, ast.ImportFrom)
+            and stmt.module == "__future__"
+            and stmt.level == 0
+            and any(alias.name == "annotations" for alias in stmt.names)
+            for stmt in tree.body
+        )
 
         # Pre-collect only top-level functions/classes for forward refs inside functions;
         # module-level statements and wildcard imports are tracked in execution order.
@@ -153,6 +160,11 @@ class ScopeVisitor(ast.NodeVisitor):
                 self.add_name(name)
         self.generic_visit(node)
 
+    def _visit_annotation(self, annotation: ast.expr | None) -> None:
+        # With the future directive, annotation names are not evaluated at definition time.
+        if annotation is not None and not self.postponed_annotations:
+            self.visit(annotation)
+
     def visit_FunctionDef(self, node: ast.FunctionDef | ast.AsyncFunctionDef) -> None:
         # Evaluate decorators, defaults, and annotations in defining scope before binding args/name
         for dec in node.decorator_list:
@@ -164,14 +176,12 @@ class ScopeVisitor(ast.NodeVisitor):
                 self.visit(kw_default)
         all_args = node.args.posonlyargs + node.args.args + node.args.kwonlyargs
         for arg in all_args:
-            if arg.annotation is not None:
-                self.visit(arg.annotation)
-        if node.args.vararg and node.args.vararg.annotation is not None:
-            self.visit(node.args.vararg.annotation)
-        if node.args.kwarg and node.args.kwarg.annotation is not None:
-            self.visit(node.args.kwarg.annotation)
-        if node.returns is not None:
-            self.visit(node.returns)
+            self._visit_annotation(arg.annotation)
+        if node.args.vararg:
+            self._visit_annotation(node.args.vararg.annotation)
+        if node.args.kwarg:
+            self._visit_annotation(node.args.kwarg.annotation)
+        self._visit_annotation(node.returns)
 
         self.add_name(node.name)
         self.push_scope("function")
@@ -259,7 +269,7 @@ class ScopeVisitor(ast.NodeVisitor):
             self.visit(target)
 
     def visit_AnnAssign(self, node: ast.AnnAssign) -> None:
-        self.visit(node.annotation)
+        self._visit_annotation(node.annotation)
         if node.value is not None:
             self.visit(node.value)
         self.visit(node.target)
