@@ -38,8 +38,17 @@ Runs across **Linux**, **macOS**, and **Windows** — either via `pip` or as a s
 ### Option A: Install via PyPI (Python 3.10+)
 
 ```bash
-pip install vigilo
+python -m pip install vigilo
 ```
+
+To check the installed distribution and installation location without running a scan:
+
+```bash
+python --version
+python -m pip show vigilo
+```
+
+These commands describe the package in the selected Python environment, not a separately downloaded standalone executable. If you use a virtual environment, activate it before installing or upgrading.
 
 ### Option B: Standalone Executable (No Python Required)
 
