@@ -44,6 +44,12 @@ audit = [
     "pip-audit>=2.7,<3.0",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Sanjiv215/VIGILO-Python-Package"
+Repository = "https://github.com/Sanjiv215/VIGILO-Python-Package"
+Issues = "https://github.com/Sanjiv215/VIGILO-Python-Package/issues"
+Changelog = "https://github.com/Sanjiv215/VIGILO-Python-Package/blob/main/CHANGELOG.md"
+
 [project.scripts]
 vigilo = "vigilo.cli:main"
 
